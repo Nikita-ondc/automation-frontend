@@ -239,6 +239,40 @@ export const flowApi = mainApi.injectEndpoints({
                 { type: "Report", id: "LIST" },
             ],
         }),
+        // For a Scenario Testing config's own 6 identity fields: whether its most
+        // recent matching session already has a generated report, and if so, which
+        // session's report to open.
+        getReportStatus: builder.query<
+            { hasReport: boolean; sessionId?: string },
+            {
+                subscriberUrl: string;
+                domain: string;
+                version: string;
+                usecaseId: string;
+                npType: string;
+                orgId: string;
+            }
+        >({
+            query: (params) => ({
+                url: API_ROUTES.FLOW.REPORT_STATUS,
+                method: "GET",
+                params,
+            }),
+            providesTags: (result) =>
+                result?.sessionId ? [{ type: "Report", id: result.sessionId }] : [],
+        }),
+        // Has every MANDATORY flow in this session finished running (not
+        // necessarily passed)? Used to decide *when* to auto-generate a report.
+        getMandatoryProgress: builder.query<
+            { allMandatoryDone: boolean },
+            { sessionId: string; domain: string; version: string; usecaseId: string }
+        >({
+            query: (params) => ({
+                url: API_ROUTES.FLOW.MANDATORY_PROGRESS,
+                method: "GET",
+                params,
+            }),
+        }),
     }),
 });
 
@@ -258,4 +292,6 @@ export const {
     useUpdateCustomFlowMutation,
     useGetActionsMutation,
     useGenerateReportMutation,
+    useLazyGetReportStatusQuery,
+    useLazyGetMandatoryProgressQuery,
 } = flowApi;

@@ -296,6 +296,37 @@ export const getPayloadsBySessionId = async (sessionId: string) => {
   }
 };
 
+/**
+ * The session's own raw record — unfiltered, unlike the Portal API's
+ * deliberately narrow field-select. Used for the 2 things that select leaves
+ * out: `flowMap` (the verdict map, `flowId -> "PASS" | "FAIL"`, written only by
+ * the report service once a report has actually been generated) and the
+ * session's own stored `orgId`, so a caller that only has a `sessionId` (e.g.
+ * the Flow Testing page, which is never handed an org id) can still look up
+ * the one org-scoped session-progress endpoint without needing it passed in.
+ */
+export const getRawSession = async (
+  sessionId: string
+): Promise<{ flowMap: Record<string, "PASS" | "FAIL">; orgId?: string } | null> => {
+  const config: AxiosRequestConfig = {
+    method: "get",
+    url: `${DB_SERVICE}/api/sessions/${encodeURIComponent(sessionId)}`,
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": DB_SERVICE_API_KEY,
+    },
+  };
+
+  try {
+    const response = await axios2.request(config);
+    return { flowMap: response.data?.flowMap ?? {}, orgId: response.data?.orgId };
+  } catch (e: any) {
+    if (e.response?.status === 404) return null;
+    logger.error("Error fetching raw session", { sessionId, error: e.message });
+    throw new Error("Error fetching raw session");
+  }
+};
+
 export const getSubscriberUrlsByUserId = async (userId: string): Promise<string[]> => {
   const config: AxiosRequestConfig = {
     method: "get",

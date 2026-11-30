@@ -2,8 +2,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { Flow } from "@/types/flow-types";
-import { ApiData, SessionCache } from "@/types/session-types";
-import { useGenerateReportMutation, useLazyGetTransactionDataQuery } from "@store/api";
+import { SessionCache } from "@/types/session-types";
 import { CheckCircleIcon, ExclamationCircleIcon } from "@heroicons/react/20/solid";
 import { Button } from "@components/Shadcn/Button";
 import {
@@ -14,16 +13,15 @@ import {
     DialogTitle,
 } from "@components/Shadcn/Dialog";
 import LoadingOverlay from "@components/Shadcn/LoadingOverlay";
-import { useAuth } from "@hooks/useAuth";
 import {
     FLOW_DIALOG_OVERLAY_CLASS,
     REPORT_POLL_DELAY_MS,
-    TRACKED_TAGS,
 } from "@components/DomainFlowRunner/constants";
-import type {
-    FlowCategorySummary,
-    FlowSummary,
-} from "@/types/apiShared/userProfile/userProfile.types";
+import { useAuth } from "@hooks/useAuth";
+import {
+    getCompletedReportableFlows,
+    useGenerateReportAction,
+} from "@components/DomainFlowRunner/GenerateReportModal/useGenerateReportAction";
 
 interface IGenerateReportModalProps {
     flows: Flow[];
@@ -48,23 +46,9 @@ const GenerateReportModal = ({
 }: IGenerateReportModalProps) => {
     const { user } = useAuth();
     const [loading, setLoading] = useState(false);
-    const [triggerGetTransactionData] = useLazyGetTransactionDataQuery();
-    const [generateReport] = useGenerateReportMutation();
+    const { generate } = useGenerateReportAction();
 
-    const getCompletedReportableFlows = (): Flow[] => {
-        if (!cacheSessionData || !cacheSessionData.flowMap) {
-            return [];
-        }
-
-        return flows.filter((flow) => {
-            const isCompleted =
-                flow.id in cacheSessionData.flowMap && cacheSessionData.flowMap[flow.id] !== null;
-            const hasReportableTag = flow.tags?.includes("REPORTABLE") ?? false;
-            return isCompleted && hasReportableTag;
-        });
-    };
-
-    const completedReportableFlows = getCompletedReportableFlows();
+    const completedReportableFlows = getCompletedReportableFlows(flows, cacheSessionData);
 
     const generateReportHandler = async () => {
         if (completedReportableFlows?.length == 0) {
@@ -72,79 +56,43 @@ const GenerateReportModal = ({
             onClose();
             return;
         }
+        if (!cacheSessionData) {
+            toast.error("Error while generating report");
+            return;
+        }
 
         setLoading(true);
-        try {
-            const body: Record<string, string[]> = {};
+        const outcome = await generate(flows, cacheSessionData, subUrl, sessionId, user?.username);
+        setLoading(false);
 
-            if (!cacheSessionData) {
-                setLoading(false);
-                toast.error("Error while generating report");
-                return;
-            }
-
-            for (const flow in cacheSessionData.flowMap) {
-                const transactionId = cacheSessionData.flowMap[flow];
-                if (!transactionId) continue;
-                const result = await triggerGetTransactionData({
-                    transactionId,
-                    subscriberUrl: subUrl,
-                });
-                const transData = result.data as { apiList?: ApiData[] } | undefined;
-                if (!transData) continue;
-                const apiList = transData.apiList;
-
-                body[flow] = (apiList || []).map((data) => data.payloadId);
-            }
-
-            const flowSummary: FlowSummary = {};
-            for (const tag of TRACKED_TAGS) {
-                const flowsWithTag = flows.filter((f) => f.tags?.includes(tag));
-                if (flowsWithTag.length === 0) continue;
-                const completedWithTag = flowsWithTag.filter(
-                    (f) =>
-                        f.id in cacheSessionData.flowMap && cacheSessionData.flowMap[f.id] !== null
-                );
-                flowSummary[tag] = {
-                    total: flowsWithTag.length,
-                    completed: completedWithTag.length,
-                } satisfies FlowCategorySummary;
-            }
-
-            const response = await generateReport({
-                sessionId,
-                userId: user?.username,
-                body,
-                flowSummary: flowSummary as Record<string, { total: number; completed: number }>,
-            }).unwrap();
-
-            setLoading(false);
-
-            if (response?.data?.html) {
+        switch (outcome.status) {
+            case "html": {
                 toast.info("Report Generated");
-                const decodedHtml = response.data.html;
-                const blob = new Blob([decodedHtml], { type: "text/html" });
+                const blob = new Blob([outcome.html], { type: "text/html" });
                 const url = URL.createObjectURL(blob);
                 window.open(url, "_blank");
                 setTimeout(() => {
                     URL.revokeObjectURL(url);
                     onClose();
                 }, 5000);
-            } else if (response?.data?.message?.ack?.status === "ACK") {
+                break;
+            }
+            case "ack":
                 toast.info("Generating report. It can take upto 90 sec. Please wait...");
                 setGotReport(false);
                 setTimeout(() => {
                     startPolling();
                 }, REPORT_POLL_DELAY_MS);
                 onClose();
-            } else if (response?.data?.message?.ack?.status === "NACK") {
+                break;
+            case "nack":
+            case "no-reportable-flows":
                 toast.error("Error while generating report");
                 onClose();
-            }
-        } catch (error) {
-            setLoading(false);
-            console.error(error);
-            toast.error("Error while generating report");
+                break;
+            case "error":
+                toast.error("Error while generating report");
+                break;
         }
     };
 
