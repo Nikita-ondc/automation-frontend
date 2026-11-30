@@ -23,6 +23,8 @@ export const API_ROUTES = {
         // as `message.tracking.url` on on_track.
         TRACK_CONTEXT: "/flow/track-context",
         REPORT: "/flow/report",
+        REPORT_STATUS: "/flow/report-status",
+        MANDATORY_PROGRESS: "/flow/mandatory-progress",
         VALIDATE: (action: string) => `/flow/validate/${action}`,
     },
 
