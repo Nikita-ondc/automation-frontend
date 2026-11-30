@@ -1,13 +1,13 @@
 import { useEffect, useMemo } from "react";
 import { useForm } from "react-hook-form";
-import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import { ChevronLeft, FileText, Globe, Play } from "lucide-react";
 import Alert from "@components/Shadcn/Alert";
 import { Button } from "@components/Shadcn/Button";
 import { ComboBox } from "@components/Shadcn/ComboBox";
 import { TextField } from "@components/Shadcn/TextField";
-import { ROUTES } from "@constants/routes";
 import { useAuth } from "@hooks/useAuth";
+import { openReportInNewTab } from "@utils/generic-utils";
 import { OrganisationField, useOrganisationOptions } from "@pages/scenario/OrganisationField";
 import { FIELD_TOOLTIPS } from "@pages/scenario/fieldTooltips";
 import { getScenarioDomainLabel, sortedDomainOptions } from "@pages/scenario/constants";
@@ -19,6 +19,7 @@ import {
 } from "@pages/scenario/types";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import { setConfigFillDraft, type ScenarioFormDraft } from "@store/slices/scenarioDraftSlice";
+import { useLazyGetReportQuery, useLazyGetReportStatusQuery } from "@store/api";
 
 const ROLE_OPTIONS = [
     { label: "Buyer App", value: "BAP" },
@@ -70,7 +71,6 @@ export const ConfigDetailPanel = ({
     onLaunch,
     onBack,
 }: IConfigDetailPanelProps) => {
-    const navigate = useNavigate();
     const { user } = useAuth();
     const orgOptions = useOrganisationOptions();
     // The organisation is fixed when the config's own one is the user's, or when the
@@ -131,6 +131,53 @@ export const ConfigDetailPanel = ({
         mode: "onBlur",
     });
     const values = watch();
+    const effectiveOrgId = isOrgLocked ? lockedOrgId : values.orgId;
+
+    // "View report" only makes sense once every identity field (the same 6 things
+    // Launch itself needs) is known — before that there's nothing precise to check.
+    const identityComplete = Boolean(
+        values.subscriberUrl &&
+        values.domain &&
+        values.version &&
+        values.usecaseId &&
+        values.npType &&
+        effectiveOrgId
+    );
+    const [triggerReportStatus, { data: reportStatus }] = useLazyGetReportStatusQuery();
+    const [triggerGetReport, { isFetching: isOpeningReport }] = useLazyGetReportQuery();
+    useEffect(() => {
+        if (!identityComplete) return;
+        triggerReportStatus({
+            subscriberUrl: values.subscriberUrl,
+            domain: values.domain,
+            version: values.version,
+            usecaseId: values.usecaseId,
+            npType: values.npType,
+            orgId: effectiveOrgId as string,
+        });
+    }, [
+        identityComplete,
+        values.subscriberUrl,
+        values.domain,
+        values.version,
+        values.usecaseId,
+        values.npType,
+        effectiveOrgId,
+    ]);
+
+    const handleViewReport = async () => {
+        if (!reportStatus?.sessionId) return;
+        try {
+            const report = await triggerGetReport({ sessionId: reportStatus.sessionId }).unwrap();
+            if (!report?.data) {
+                toast.error("Report not available");
+                return;
+            }
+            openReportInNewTab(report.data, reportStatus.sessionId);
+        } catch {
+            toast.error("Report not available");
+        }
+    };
 
     // Save every change so a refresh keeps what was typed here (persisted, no backend).
     useEffect(() => {
@@ -240,17 +287,18 @@ export const ConfigDetailPanel = ({
                         </div>
                     ) : null}
                 </div>
-                {user ? (
+                {user && reportStatus?.hasReport ? (
                     <div className="flex shrink-0 flex-wrap gap-3">
                         <Button
                             type="button"
                             variant="outline"
                             size="lg"
                             className="h-11 gap-2"
-                            onClick={() => navigate(ROUTES.PROFILE_HISTORY)}
+                            disabled={isOpeningReport}
+                            onClick={handleViewReport}
                         >
                             <FileText className="size-4" aria-hidden="true" />
-                            View report
+                            {isOpeningReport ? "Opening..." : "View report"}
                         </Button>
                     </div>
                 ) : null}

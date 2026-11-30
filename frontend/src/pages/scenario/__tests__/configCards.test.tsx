@@ -33,6 +33,16 @@ const mockNavigate = jest.fn();
 jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }));
 jest.mock("@constants/routes", () => ({ ROUTES: { PROFILE_HISTORY: "/profile/history" } }));
 
+// @store/api pulls in mainApi.ts, which reads import.meta via apiClient.ts.
+let mockReportStatusResult: { hasReport: boolean; sessionId?: string } | undefined;
+const mockTriggerReportStatus = jest.fn();
+const mockTriggerGetReport = jest.fn();
+jest.mock("@store/api", () => ({
+    useLazyGetReportStatusQuery: () => [mockTriggerReportStatus, { data: mockReportStatusResult }],
+    useLazyGetReportQuery: () => [mockTriggerGetReport, { isFetching: false }],
+}));
+jest.mock("@utils/generic-utils", () => ({ openReportInNewTab: jest.fn() }));
+
 const USER = {
     username: "25716",
     organisations: [{ organisationId: "11899", organisationName: "UAT_1 Org" }],
@@ -67,6 +77,7 @@ const renderWithStore = (ui: ReactElement) => {
 
 beforeEach(() => {
     mockUser = USER;
+    mockReportStatusResult = undefined;
     jest.clearAllMocks();
 });
 
@@ -152,15 +163,20 @@ describe("config list (left side)", () => {
         );
         return { onSelect, onNewSession };
     };
-    const rows = () =>
-        screen.getAllByRole("listitem").map((li) => li.querySelector("span span")?.textContent);
+    // Rows are identified by test id, not visible text: every row now shows the
+    // same domain label + code regardless of a saved config's own name, so two
+    // same-domain rows render identically and can't be told apart by text alone.
+    const rowTestIds = () =>
+        screen
+            .getAllByRole("listitem")
+            .map((li) => li.querySelector("button")?.getAttribute("data-testid"));
     const PREFS = {
         "kiranakart-buyer": saved(),
         "kiranakart-seller": saved({ npType: "BPP" }),
         "other-buyer": saved({ subscriberUrl: "https://two.example.com", usecaseId: "" }),
     };
 
-    it("groups configs under their subscriber URL, with name, build and role", async () => {
+    it("groups configs under their subscriber URL, showing only the domain label and code, never the saved name or version", async () => {
         const { onSelect } = renderList(PREFS, "saved|kiranakart-buyer");
 
         const groups = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
@@ -169,12 +185,29 @@ describe("config list (left side)", () => {
             "two.example.com, 1 config",
         ]);
         // Only the picked config's URL starts open; the other folds open on click.
-        expect(rows()).toEqual(["kiranakart-buyer", "kiranakart-seller"]);
+        expect(rowTestIds()).toEqual([
+            "config-row-saved|kiranakart-buyer",
+            "config-row-saved|kiranakart-seller",
+        ]);
         await userEvent.click(screen.getByRole("button", { name: /two\.example\.com/ }));
-        expect(rows()).toEqual(["kiranakart-buyer", "kiranakart-seller", "other-buyer"]);
-        expect(screen.getAllByText("Grocery (RET10) · v1.2.5")).toHaveLength(3);
+        expect(rowTestIds()).toEqual([
+            "config-row-saved|kiranakart-buyer",
+            "config-row-saved|kiranakart-seller",
+            "config-row-saved|other-buyer",
+        ]);
+        // Every row shows the domain label on top and the raw code below — no
+        // saved name, no version — even though all 3 configs have their own name.
+        expect(screen.getAllByText("Grocery (RET10)")).toHaveLength(3);
+        expect(screen.getAllByText("ONDC:RET10")).toHaveLength(3);
+        expect(
+            screen.queryByText(/kiranakart-buyer|kiranakart-seller|other-buyer/)
+        ).not.toBeInTheDocument();
+        expect(screen.queryByText(/v1\.2\.5/)).not.toBeInTheDocument();
         await userEvent.click(screen.getByRole("button", { name: /two\.example\.com/ }));
-        expect(rows()).toEqual(["kiranakart-buyer", "kiranakart-seller"]);
+        expect(rowTestIds()).toEqual([
+            "config-row-saved|kiranakart-buyer",
+            "config-row-saved|kiranakart-seller",
+        ]);
         // Counts sit on the filter tabs, not next to the heading.
         expect(screen.getByTestId("config-count-all")).toHaveTextContent("3");
         expect(screen.getByTestId("config-count-BAP")).toHaveTextContent("2");
@@ -183,10 +216,10 @@ describe("config list (left side)", () => {
             /^Your configs$/
         );
 
-        const selected = screen.getByRole("button", { name: /kiranakart-buyer/ });
+        const selected = screen.getByTestId("config-row-saved|kiranakart-buyer");
         expect(selected).toHaveAttribute("aria-current", "true");
         await userEvent.click(screen.getByRole("button", { name: /two\.example\.com/ }));
-        await userEvent.click(screen.getByRole("button", { name: /other-buyer/ }));
+        await userEvent.click(screen.getByTestId("config-row-saved|other-buyer"));
         expect(onSelect).toHaveBeenCalledWith("saved|other-buyer");
     });
 
@@ -197,12 +230,15 @@ describe("config list (left side)", () => {
         }
 
         await userEvent.click(screen.getByRole("tab", { name: /Seller apps/ }));
-        expect(rows()).toEqual(["kiranakart-seller"]);
+        expect(rowTestIds()).toEqual(["config-row-saved|kiranakart-seller"]);
         expect(screen.getByRole("tab", { name: /Seller apps/ })).toHaveTextContent("Seller apps1");
         await userEvent.click(screen.getByRole("tab", { name: /Buyer apps/ }));
-        expect(rows()).toEqual(["kiranakart-buyer", "other-buyer"]);
+        expect(rowTestIds()).toEqual([
+            "config-row-saved|kiranakart-buyer",
+            "config-row-saved|other-buyer",
+        ]);
         await userEvent.click(screen.getByRole("tab", { name: /^All/ }));
-        expect(rows()).toHaveLength(3);
+        expect(rowTestIds()).toHaveLength(3);
     });
 
     it("tab counts follow the search", async () => {
@@ -221,10 +257,14 @@ describe("config list (left side)", () => {
         const search = screen.getByRole("textbox", { name: "Search configs" });
 
         await userEvent.type(search, "two.example");
-        expect(rows()).toEqual(["other-buyer"]);
+        expect(rowTestIds()).toEqual(["config-row-saved|other-buyer"]);
         await userEvent.clear(search);
         await userEvent.type(search, "ret10");
-        expect(rows()).toHaveLength(3);
+        expect(rowTestIds()).toHaveLength(3);
+        await userEvent.clear(search);
+        // A saved config's own name still finds it — it's just no longer shown.
+        await userEvent.type(search, "kiranakart-buyer");
+        expect(rowTestIds()).toEqual(["config-row-saved|kiranakart-buyer"]);
         await userEvent.clear(search);
         await userEvent.type(search, "nothing-like-this");
         expect(screen.getByText("No configs match your search.")).toBeInTheDocument();
@@ -287,18 +327,39 @@ describe("config details (right side)", () => {
         expect(screen.getByRole("button", { name: "Launch" })).toBeEnabled();
     });
 
-    it("has View report at the top and Launch at the bottom, and no Edit or last-run card", async () => {
+    it("hides View report when this config has no report yet", () => {
+        renderPanel();
+
+        expect(screen.queryByRole("button", { name: "View report" })).not.toBeInTheDocument();
+        expect(screen.queryByText(/Edit|Last run/)).not.toBeInTheDocument();
+    });
+
+    it("shows View report above Launch once this config's latest session has one, and opens it directly", async () => {
+        mockReportStatusResult = { hasReport: true, sessionId: "sess-1" };
+        mockTriggerGetReport.mockReturnValue({
+            unwrap: () => Promise.resolve({ data: "<html>report</html>" }),
+        });
+        const { openReportInNewTab } = jest.requireMock("@utils/generic-utils") as {
+            openReportInNewTab: jest.Mock;
+        };
+
         renderPanel();
 
         const viewReport = screen.getByRole("button", { name: "View report" });
         const launch = screen.getByRole("button", { name: "Launch" });
-        expect(screen.queryByText(/Edit|Last run/)).not.toBeInTheDocument();
         // View report sits above Launch.
         expect(
             viewReport.compareDocumentPosition(launch) & Node.DOCUMENT_POSITION_FOLLOWING
         ).toBeTruthy();
+
         await userEvent.click(viewReport);
-        expect(mockNavigate).toHaveBeenCalledWith("/profile/history");
+
+        // Opens that exact session's report directly — no detour through History.
+        expect(mockTriggerGetReport).toHaveBeenCalledWith({ sessionId: "sess-1" });
+        await waitFor(() =>
+            expect(openReportInNewTab).toHaveBeenCalledWith("<html>report</html>", "sess-1")
+        );
+        expect(mockNavigate).not.toHaveBeenCalled();
     });
 
     it.each(["saved", "np_portal"] as const)(

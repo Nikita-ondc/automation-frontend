@@ -11,7 +11,7 @@ import { SearchField } from "@components/Shadcn/SearchField";
 import { Tabs, TabsList, TabsTrigger } from "@components/Shadcn/Tabs";
 import { cn } from "@/lib/utils";
 import { getScenarioDomainLabel } from "@pages/scenario/constants";
-import { groupConfigsBySubscriberUrl, versionLabel } from "@pages/scenario/helpers";
+import { groupConfigsBySubscriberUrl } from "@pages/scenario/helpers";
 import { IConfigCardItem, IConfigListProps, IConfigRoleFilter } from "@pages/scenario/types";
 
 // "apps" is dropped when the list is too narrow for it (the count stays).
@@ -33,12 +33,6 @@ const searchText = (item: IConfigCardItem) =>
     ]
         .join(" ")
         .toLowerCase();
-
-/** "Grocery (RET10) · v1.2.5", or what is missing. */
-export const buildLabel = (item: IConfigCardItem) => {
-    const domain = item.data.domain ? getScenarioDomainLabel(item.data.domain) : "Domain not set";
-    return `${domain}${item.data.version ? ` · ${versionLabel(item.data.version)}` : ""}`;
-};
 
 /**
  * Left side of the split view: the user's configs, searchable and filterable by
@@ -207,6 +201,7 @@ export const ConfigList = ({
                                                     <li key={item.id}>
                                                         <button
                                                             type="button"
+                                                            data-testid={`config-row-${item.id}`}
                                                             onClick={() => onSelect(item.id)}
                                                             aria-current={
                                                                 isSelected ? "true" : undefined
@@ -220,17 +215,14 @@ export const ConfigList = ({
                                                         >
                                                             <span className="min-w-0 flex-1">
                                                                 <span className="block truncate text-body-2 font-semibold text-text-primary">
-                                                                    {item.name ||
-                                                                        (item.data.domain
-                                                                            ? getScenarioDomainLabel(
-                                                                                  item.data.domain
-                                                                              )
-                                                                            : "Domain not set")}
+                                                                    {item.data.domain
+                                                                        ? getScenarioDomainLabel(
+                                                                              item.data.domain
+                                                                          )
+                                                                        : "Domain not set"}
                                                                 </span>
                                                                 <span className="block truncate text-caption-1 text-text-secondary">
-                                                                    {item.name
-                                                                        ? buildLabel(item)
-                                                                        : item.data.domain}
+                                                                    {item.data.domain}
                                                                     {organisationNames &&
                                                                     item.data.orgId
                                                                         ? ` · ${organisationNames[item.data.orgId] ?? item.data.orgId}`

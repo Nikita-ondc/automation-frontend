@@ -16,10 +16,13 @@ import { toast } from "sonner";
 import { SessionCache } from "@/types/session-types";
 import {
     useLazyGetCompletePayloadQuery,
+    useLazyGetMandatoryProgressQuery,
     useLazyGetReportQuery,
     usePutCacheDataMutation,
     useLazyGetSessionByIdQuery,
 } from "@store/api";
+import { useAuth } from "@hooks/useAuth";
+import { useGenerateReportAction } from "@components/DomainFlowRunner/GenerateReportModal/useGenerateReportAction";
 import { FlowRunAccordion } from "@/components/DomainFlowRunner/FlowRunAccordion";
 import { useSession } from "@hooks/useSession";
 import CircularProgress from "@components/DomainFlowRunner/CircularProgress";
@@ -107,6 +110,13 @@ function RenderFlows({ flows, subUrl, sessionId, newSession }: IRenderFlowsProps
     const [triggerGetReport] = useLazyGetReportQuery();
     const [putCacheData] = usePutCacheDataMutation();
     const [triggerGetSessionById] = useLazyGetSessionByIdQuery();
+    const [triggerGetMandatoryProgress] = useLazyGetMandatoryProgressQuery();
+    const { generate: generateReportAction } = useGenerateReportAction();
+    const { user } = useAuth();
+    // Guards the auto-generate check from firing more than once per session —
+    // once a report has been requested (ACK or HTML), there is nothing further
+    // to trigger, win or lose, until the page reloads for a fresh attempt.
+    const autoGenerateAttemptedRef = useRef(false);
     const [isGuideOpen, setIsGuideOpen] = useState(false);
     const navigate = useNavigate();
     const pollingRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -453,6 +463,57 @@ function RenderFlows({ flows, subUrl, sessionId, newSession }: IRenderFlowsProps
     const handleFlowStop = useCallback(() => {
         setIsFlowStopped(true);
     }, []);
+
+    // Auto-generate the report once every MANDATORY flow has finished running —
+    // no manual "Generate Report" click needed. Checked on its own interval,
+    // independent of the session-data poll above, and only ever attempted once
+    // per page load (autoGenerateAttemptedRef) so a slow/ACK'd generation isn't
+    // re-triggered on the next tick.
+    useEffect(() => {
+        if (gotReport || autoGenerateAttemptedRef.current) return;
+        if (!sessionData?.domain || !sessionData?.version || !sessionData?.usecaseId) return;
+
+        let cancelled = false;
+        const checkAndMaybeGenerate = async () => {
+            if (cancelled || gotReport || autoGenerateAttemptedRef.current) return;
+            if (!sessionData?.domain || !sessionData?.version || !sessionData?.usecaseId) return;
+            try {
+                const result = await triggerGetMandatoryProgress({
+                    sessionId,
+                    domain: sessionData.domain,
+                    version: sessionData.version,
+                    usecaseId: sessionData.usecaseId,
+                }).unwrap();
+                if (cancelled || autoGenerateAttemptedRef.current || !result.allMandatoryDone)
+                    return;
+
+                autoGenerateAttemptedRef.current = true;
+                const outcome = await generateReportAction(
+                    flows,
+                    sessionData,
+                    subUrl,
+                    sessionId,
+                    user?.username
+                );
+                if (cancelled) return;
+                if (outcome.status === "ack" || outcome.status === "html") {
+                    toast.info(
+                        "All mandatory flows are complete — report generated automatically."
+                    );
+                    startPolling();
+                }
+            } catch (e) {
+                console.error("Error checking mandatory flow progress", e);
+            }
+        };
+
+        checkAndMaybeGenerate();
+        const interval = setInterval(checkAndMaybeGenerate, POLL_INTERVAL);
+        return () => {
+            cancelled = true;
+            clearInterval(interval);
+        };
+    }, [gotReport, sessionData, sessionId, subUrl, flows, user]);
 
     const openSettings = () => {
         setSettingsDraft({
