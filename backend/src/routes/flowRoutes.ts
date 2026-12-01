@@ -3,7 +3,7 @@ import {
 	fetchConfig,
 	generateReport,
 	getMandatoryProgress,
-	getReportStatus,
+	getSessionsForConfig,
 	handleTriggerRequest,
 	validatePayload,
 	getPredefinedFlows,
@@ -24,9 +24,9 @@ const router = Router();
 router.get("/", fetchConfig);
 router.post("/report", otelTracing("", "query.sessionId"), generateReport);
 router.get(
-	"/report-status",
+	"/sessions-for-config",
 	otelTracing("query.subscriberUrl", "query.domain"),
-	getReportStatus
+	getSessionsForConfig
 );
 router.get(
 	"/mandatory-progress",

@@ -34,12 +34,23 @@ jest.mock("react-router-dom", () => ({ useNavigate: () => mockNavigate }));
 jest.mock("@constants/routes", () => ({ ROUTES: { PROFILE_HISTORY: "/profile/history" } }));
 
 // @store/api pulls in mainApi.ts, which reads import.meta via apiClient.ts.
-let mockReportStatusResult: { hasReport: boolean; sessionId?: string } | undefined;
-const mockTriggerReportStatus = jest.fn();
+// Sessions returned per lookup, keyed by "<npType> <subscriberUrl>".
+let mockSessionsBySide: Record<string, unknown[]> = {};
 const mockTriggerGetReport = jest.fn();
+const mockTriggerGetSessions = jest.fn((args: { npType: string; subscriberUrl: string }) => ({
+    unwrap: () =>
+        Promise.resolve({
+            sessions: mockSessionsBySide[`${args.npType} ${args.subscriberUrl}`] ?? [],
+        }),
+}));
 jest.mock("@store/api", () => ({
-    useLazyGetReportStatusQuery: () => [mockTriggerReportStatus, { data: mockReportStatusResult }],
     useLazyGetReportQuery: () => [mockTriggerGetReport, { isFetching: false }],
+    useLazyGetSessionsForConfigQuery: () => [mockTriggerGetSessions],
+}));
+// The real endpoint reads import.meta (unparseable in Jest); same shape, fixed base.
+jest.mock("@components/DomainFlowRunner/utils/get-request-endpoint", () => ({
+    GetRequestEndpoint: (domain: string, version: string, npType: string) =>
+        `http://gw/${domain}/${version}/${npType === "BAP" ? "seller" : "buyer"}`,
 }));
 jest.mock("@utils/generic-utils", () => ({ openReportInNewTab: jest.fn() }));
 
@@ -68,6 +79,18 @@ const saved = (over: Partial<IScenarioFormData> = {}): IScenarioFormData => ({
     ...over,
 });
 
+const session = (over: Record<string, unknown> = {}) => ({
+    sessionId: "sess-1",
+    createdAt: "2026-12-01T08:00:00.000Z",
+    lastActivityAt: "2026-12-01T08:30:00.000Z",
+    reportExists: true,
+    status: "active",
+    npType: "BAP",
+    npId: "https://buyer.kiranakart.example.com/ondc",
+    flowSummary: null,
+    ...over,
+});
+
 // ConfigDetailPanel persists its fill-in draft via Redux; a fresh minimal store
 // per render keeps each test isolated (the full app store can't load under Jest).
 const renderWithStore = (ui: ReactElement) => {
@@ -77,7 +100,7 @@ const renderWithStore = (ui: ReactElement) => {
 
 beforeEach(() => {
     mockUser = USER;
-    mockReportStatusResult = undefined;
+    mockSessionsBySide = {};
     jest.clearAllMocks();
 });
 
@@ -327,15 +350,22 @@ describe("config details (right side)", () => {
         expect(screen.getByRole("button", { name: "Launch" })).toBeEnabled();
     });
 
-    it("hides View report when this config has no report yet", () => {
+    it("has no single View report shortcut, and only offers View reports once the config is complete", () => {
         renderPanel();
-
         expect(screen.queryByRole("button", { name: "View report" })).not.toBeInTheDocument();
+        expect(screen.getByRole("button", { name: "View reports" })).toBeInTheDocument();
         expect(screen.queryByText(/Edit|Last run/)).not.toBeInTheDocument();
+        // Nothing is looked up until a list is opened.
+        expect(mockTriggerGetSessions).not.toHaveBeenCalled();
     });
 
-    it("shows View report above Launch once this config's latest session has one, and opens it directly", async () => {
-        mockReportStatusResult = { hasReport: true, sessionId: "sess-1" };
+    it("lists this config's reports under View reports and opens the picked session's own report", async () => {
+        mockSessionsBySide = {
+            "BAP https://buyer.kiranakart.example.com/ondc": [
+                session({ sessionId: "sess-1", createdAt: "2026-12-01T08:00:00.000Z" }),
+                session({ sessionId: "no-report", reportExists: false }),
+            ],
+        };
         mockTriggerGetReport.mockReturnValue({
             unwrap: () => Promise.resolve({ data: "<html>report</html>" }),
         });
@@ -344,22 +374,136 @@ describe("config details (right side)", () => {
         };
 
         renderPanel();
+        await userEvent.click(screen.getByRole("button", { name: "View reports" }));
 
-        const viewReport = screen.getByRole("button", { name: "View report" });
-        const launch = screen.getByRole("button", { name: "Launch" });
-        // View report sits above Launch.
+        // Only sessions that have a report are listed.
+        const viewButtons = await screen.findAllByRole("button", { name: "View report" });
+        expect(viewButtons).toHaveLength(1);
+        // An ordinary config has only one side, so its rows carry no side label.
         expect(
-            viewReport.compareDocumentPosition(launch) & Node.DOCUMENT_POSITION_FOLLOWING
-        ).toBeTruthy();
+            (viewButtons[0].closest('[data-testid="session-card"]') as HTMLElement).textContent
+        ).not.toMatch(/Buyer App|Seller App/);
+        await userEvent.click(viewButtons[0]);
 
-        await userEvent.click(viewReport);
-
-        // Opens that exact session's report directly — no detour through History.
         expect(mockTriggerGetReport).toHaveBeenCalledWith({ sessionId: "sess-1" });
         await waitFor(() =>
             expect(openReportInNewTab).toHaveBeenCalledWith("<html>report</html>", "sess-1")
         );
         expect(mockNavigate).not.toHaveBeenCalled();
+    });
+
+    it("shows each session as a card with its number, ID, start time and pass rate; each list counts from 1; no download button", async () => {
+        mockSessionsBySide = {
+            "BAP https://buyer.kiranakart.example.com/ondc": [
+                session({
+                    sessionId: "newer-no-report",
+                    createdAt: "2026-12-01T09:00:00.000Z",
+                    reportExists: false,
+                }),
+                session({
+                    sessionId: "older-reported",
+                    createdAt: "2026-11-30T09:00:00.000Z",
+                    flowSummary: { REPORTABLE: { total: 23, completed: 1 } },
+                }),
+                session({
+                    sessionId: "expired-reported",
+                    createdAt: "2026-11-01T09:00:00.000Z",
+                    status: "expired",
+                }),
+            ],
+        };
+
+        renderPanel();
+        await userEvent.click(screen.getByRole("button", { name: "Launch" }));
+        const launchCards = await screen.findAllByTestId("session-card");
+        // Only the two active sessions, numbered 1..2 oldest-first, shown newest-first.
+        expect(launchCards).toHaveLength(2);
+        const [newer, older] = launchCards;
+        expect(within(newer).getByRole("heading", { name: "Session 2" })).toBeInTheDocument();
+        expect(within(older).getByRole("heading", { name: "Session 1" })).toBeInTheDocument();
+        // Each detail sits under its own label.
+        expect(within(older).getByText("Session ID").nextSibling).toHaveTextContent(
+            "older-reported"
+        );
+        // Shows when the session was last updated, not when it started.
+        expect(within(older).queryByText("Started")).not.toBeInTheDocument();
+        expect(within(older).getByText("Last updated").nextSibling).toHaveTextContent(
+            /1 Dec 2026|Dec 1, 2026/
+        );
+        // A real pass rate once a report gave one; a dash, never a made-up number, before.
+        expect(within(older).getByText("Pass rate").nextSibling).toHaveTextContent("4%");
+        expect(within(newer).getByText("Pass rate").nextSibling).toHaveTextContent("—");
+        expect(screen.queryByRole("button", { name: "Download report" })).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole("button", { name: "Back" }));
+        await userEvent.click(screen.getByRole("button", { name: "View reports" }));
+        // View reports counts its own two cards from 1 as well.
+        const [latestReport, firstReport] = await screen.findAllByTestId("session-card");
+        expect(within(firstReport).getByRole("heading", { name: "Session 1" })).toBeInTheDocument();
+        expect(within(firstReport).getByText("Session ID").nextSibling).toHaveTextContent(
+            "expired-reported"
+        );
+        expect(
+            within(latestReport).getByRole("heading", { name: "Session 2" })
+        ).toBeInTheDocument();
+        expect(within(latestReport).getByText("Session ID").nextSibling).toHaveTextContent(
+            "older-reported"
+        );
+        expect(screen.queryByRole("button", { name: "Download report" })).not.toBeInTheDocument();
+    });
+
+    it("finds a https://testing config's sessions under its buyer + seller pair, and resumes each as its own side", async () => {
+        const sellerUrl = "http://gw/ONDC:RET10/1.2.5/seller";
+        const buyerUrl = "http://gw/ONDC:RET10/1.2.5/buyer";
+        mockSessionsBySide = {
+            [`BPP ${sellerUrl}`]: [
+                session({
+                    sessionId: "seller-sess",
+                    createdAt: "2026-12-01T08:51:49.984Z",
+                    npType: "BPP",
+                    npId: sellerUrl,
+                }),
+            ],
+            [`BAP ${buyerUrl}`]: [
+                session({
+                    sessionId: "buyer-sess",
+                    createdAt: "2026-12-01T08:51:50.397Z",
+                    reportExists: false,
+                    npType: "BAP",
+                    npId: buyerUrl,
+                }),
+            ],
+        };
+        const originalLocation = window.location;
+        Object.defineProperty(window, "location", {
+            configurable: true,
+            value: { origin: "http://localhost", href: "" },
+        });
+
+        renderPanel(saved({ subscriberUrl: "https://testing" }));
+        await userEvent.click(screen.getByRole("button", { name: "Launch" }));
+
+        // Never looked up under the literal "https://testing" — only the real pair.
+        const resumes = await screen.findAllByRole("button", { name: "Resume" });
+        expect(
+            mockTriggerGetSessions.mock.calls.map(([args]) => args.subscriberUrl).sort()
+        ).toEqual([buyerUrl, sellerUrl]);
+        // Rows show the date and, for a testing pair, which side — no report labels.
+        expect(resumes).toHaveLength(2);
+        const rows = resumes.map(
+            (r) => (r.closest('[data-testid="session-card"]') as HTMLElement).textContent
+        );
+        expect(rows[0]).toMatch(/Buyer App/);
+        expect(rows[1]).toMatch(/Seller App/);
+        rows.forEach((text) => expect(text).not.toMatch(/Report ready|No report yet/));
+
+        // Newest first: buyer (created later), then seller — each reopens as its own side.
+        await userEvent.click(resumes[1]);
+        expect(window.location.href).toBe(
+            `http://localhost/flow-testing?sessionId=seller-sess&subscriberUrl=${encodeURIComponent(sellerUrl)}&role=BPP`
+        );
+
+        Object.defineProperty(window, "location", { configurable: true, value: originalLocation });
     });
 
     it.each(["saved", "np_portal"] as const)(
@@ -372,7 +516,10 @@ describe("config details (right side)", () => {
 
     it("launches with the config's details", async () => {
         const onLaunch = renderPanel();
+        // Launch opens the resume-or-start-new section first; starting a new
+        // session there is what actually calls onLaunch.
         await userEvent.click(screen.getByRole("button", { name: "Launch" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Start new session" }));
 
         await waitFor(() =>
             expect(onLaunch).toHaveBeenCalledWith(expect.objectContaining(saved()))
@@ -392,6 +539,7 @@ describe("config details (right side)", () => {
         await userEvent.click(await screen.findByRole("option", { name: "GROCERY" }));
         expect(await screen.findByText("Ready to launch")).toBeInTheDocument();
         await userEvent.click(screen.getByRole("button", { name: "Launch" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Start new session" }));
         await waitFor(() =>
             expect(onLaunch).toHaveBeenCalledWith(expect.objectContaining({ usecaseId: "GROCERY" }))
         );
@@ -435,6 +583,7 @@ describe("config details (right side)", () => {
         expect(screen.getByText("Ready to launch")).toBeInTheDocument();
         // The organisation isn't shown on the card, but it is used on launch.
         await userEvent.click(screen.getByRole("button", { name: "Launch" }));
+        await userEvent.click(await screen.findByRole("button", { name: "Start new session" }));
         await waitFor(() =>
             expect(onLaunch).toHaveBeenCalledWith(expect.objectContaining({ orgId: "11899" }))
         );
@@ -753,6 +902,7 @@ describe("NP Portal configs from SSO", () => {
             expect(await screen.findByText("Ready to launch")).toBeInTheDocument();
 
             await userEvent.click(screen.getByRole("button", { name: "Launch" }));
+            await userEvent.click(await screen.findByRole("button", { name: "Start new session" }));
             await waitFor(() =>
                 expect(onLaunch).toHaveBeenCalledWith(
                     expect.objectContaining({

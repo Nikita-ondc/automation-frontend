@@ -27,6 +27,9 @@ interface IOrganisationFieldProps<T extends FieldValues> {
     name: Path<T>;
     /** Optional help text shown from an "i" next to the label. */
     tooltip?: string;
+    /** Match a floating-label grid of sibling fields (e.g. ConfigDetailPanel's);
+     * leave unset in a label-above form (e.g. NewConfigForm's). */
+    floatingLabel?: boolean;
 }
 
 /**
@@ -38,6 +41,7 @@ export const OrganisationField = <T extends FieldValues>({
     control,
     name,
     tooltip,
+    floatingLabel,
 }: IOrganisationFieldProps<T>) => {
     const options = useOrganisationOptions();
     const {
@@ -64,6 +68,7 @@ export const OrganisationField = <T extends FieldValues>({
             placeholder="Select your organisation"
             required
             tooltip={tooltip}
+            floatingLabel={floatingLabel}
         />
     );
 };

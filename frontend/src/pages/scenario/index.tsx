@@ -6,7 +6,7 @@ import RenderFlows from "@components/DomainFlowRunner/RenderFlows";
 import Alert from "@components/Shadcn/Alert";
 import Card from "@components/Shadcn/Card";
 import { ReportPage } from "@pages/scenario/ReportPage";
-import { GetRequestEndpoint } from "@components/DomainFlowRunner/utils/get-request-endpoint";
+import { isTestingSubscriberUrl, testingPairSessions } from "@pages/scenario/testingSubscriber";
 import { useSession } from "@hooks/useSession";
 import { trackEvent } from "@utils/analytics";
 import { useWorkbenchFlows } from "@hooks/useWorkbenchFlow";
@@ -161,17 +161,10 @@ const Scenario = () => {
 
     const onSubmit = async (data: IScenarioFormData) => {
         try {
-            if (
-                data.subscriberUrl.trim() === "https://testing" ||
-                data.subscriberUrl.trim() === "http://testing"
-            ) {
-                const dataCopy = JSON.parse(JSON.stringify(data)) as IScenarioFormData;
-                dataCopy.npType = "BPP";
-                dataCopy.subscriberUrl = GetRequestEndpoint(data.domain, data.version, "BAP");
-                await createAndOpenSession(dataCopy);
-                dataCopy.npType = "BAP";
-                dataCopy.subscriberUrl = GetRequestEndpoint(data.domain, data.version, "BPP");
-                await createAndOpenSession(dataCopy);
+            if (isTestingSubscriberUrl(data.subscriberUrl)) {
+                for (const side of testingPairSessions(data.domain, data.version)) {
+                    await createAndOpenSession({ ...data, ...side });
+                }
                 return;
             }
             await createAndOpenSession(data, false);

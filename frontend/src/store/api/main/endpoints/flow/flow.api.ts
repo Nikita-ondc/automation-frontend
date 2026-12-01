@@ -9,6 +9,7 @@ import type {
     RouteResponse,
     GeocodeResult,
     TrackContextResponse,
+    IConfigSession,
 } from "./types";
 
 export const flowApi = mainApi.injectEndpoints({
@@ -239,11 +240,11 @@ export const flowApi = mainApi.injectEndpoints({
                 { type: "Report", id: "LIST" },
             ],
         }),
-        // For a Scenario Testing config's own 6 identity fields: whether its most
-        // recent matching session already has a generated report, and if so, which
-        // session's report to open.
-        getReportStatus: builder.query<
-            { hasReport: boolean; sessionId?: string },
+        // Every session matching a config's 6 identity fields, newest first. One
+        // call backs both the "View reports" list and the Launch resume list —
+        // each keeps only the rows it needs.
+        getSessionsForConfig: builder.query<
+            { sessions: IConfigSession[] },
             {
                 subscriberUrl: string;
                 domain: string;
@@ -254,12 +255,12 @@ export const flowApi = mainApi.injectEndpoints({
             }
         >({
             query: (params) => ({
-                url: API_ROUTES.FLOW.REPORT_STATUS,
+                url: API_ROUTES.FLOW.SESSIONS_FOR_CONFIG,
                 method: "GET",
                 params,
             }),
             providesTags: (result) =>
-                result?.sessionId ? [{ type: "Report", id: result.sessionId }] : [],
+                result?.sessions.map((s) => ({ type: "Report" as const, id: s.sessionId })) ?? [],
         }),
         // Has every MANDATORY flow in this session finished running (not
         // necessarily passed)? Used to decide *when* to auto-generate a report.
@@ -292,6 +293,6 @@ export const {
     useUpdateCustomFlowMutation,
     useGetActionsMutation,
     useGenerateReportMutation,
-    useLazyGetReportStatusQuery,
+    useLazyGetSessionsForConfigQuery,
     useLazyGetMandatoryProgressQuery,
 } = flowApi;
