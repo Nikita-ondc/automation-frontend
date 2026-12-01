@@ -126,7 +126,7 @@ export function groupBuildsByFamily(builds: BuildEntry[]): DomainFamilyGroup[] {
         });
 }
 
-const BETA_LIVE_DOMAIN_NAMES = new Set(["Credit", "Insurance"]);
+const BETA_LIVE_DOMAIN_NAMES = new Set(["Credit"]);
 
 /** Beta release scope for "Explore by Domain": whenever the Developer Guide
  * is enabled (`isDevGuideEnabled`), hides every family except Financial
