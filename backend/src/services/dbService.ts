@@ -307,7 +307,11 @@ export const getPayloadsBySessionId = async (sessionId: string) => {
  */
 export const getRawSession = async (
   sessionId: string
-): Promise<{ flowMap: Record<string, "PASS" | "FAIL">; orgId?: string } | null> => {
+): Promise<{
+  flowMap: Record<string, "PASS" | "FAIL">;
+  flowSummary: Record<string, { total: number; completed: number }> | null;
+  orgId?: string;
+} | null> => {
   const config: AxiosRequestConfig = {
     method: "get",
     url: `${DB_SERVICE}/api/sessions/${encodeURIComponent(sessionId)}`,
@@ -319,7 +323,11 @@ export const getRawSession = async (
 
   try {
     const response = await axios2.request(config);
-    return { flowMap: response.data?.flowMap ?? {}, orgId: response.data?.orgId };
+    return {
+      flowMap: response.data?.flowMap ?? {},
+      flowSummary: response.data?.flowSummary ?? null,
+      orgId: response.data?.orgId,
+    };
   } catch (e: any) {
     if (e.response?.status === 404) return null;
     logger.error("Error fetching raw session", { sessionId, error: e.message });

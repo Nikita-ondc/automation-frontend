@@ -95,38 +95,50 @@ const getMandatoryFlowIds = async (
 	return flows.filter((f) => f.tags?.includes("MANDATORY")).map((f) => f.flowId);
 };
 
-/**
- * GET /flow/report-status — for a Scenario Testing config's own 6 identity
- * fields (subscriber URL, domain, version, use case, role, organisation),
- * whether its most recent matching session has a report that is genuinely
- * *reportable* — every MANDATORY flow for this build passed — not merely a
- * report that happens to exist. A report can exist from an earlier, partial,
- * or failed run; `reportExists` alone says nothing about its quality.
- *
- * Reuses the same session search that powers the external Portal API
- * (`portalDbService.fetchSessions`), so "exact config" means exactly what the
- * Portal API already means by it — no new matching rules invented here.
- * Sessions come back newest-first, so the first subscriber-URL match (compared
- * with trailing slashes ignored, since the exact-match DB filter can't) is the
- * config's latest run.
- */
-export const getReportStatus = async (
+/** Shared validation for the config-identity endpoints below. */
+const readConfigIdentity = (
 	req: Request,
-	res: Response,
-): Promise<void> => {
+): { error: string } | {
+	subscriberUrl: string;
+	domain: string;
+	version: string;
+	usecaseId: string;
+	npType: "BAP" | "BPP";
+	orgId: string;
+} => {
 	const { subscriberUrl, domain, version, usecaseId, npType, orgId } =
 		req.query as Record<string, string | undefined>;
 	if (!subscriberUrl || !domain || !version || !usecaseId || !npType || !orgId) {
-		res.status(400).json({
+		return {
 			error:
 				"subscriberUrl, domain, version, usecaseId, npType and orgId are all required",
-		});
-		return;
+		};
 	}
 	if (npType !== "BAP" && npType !== "BPP") {
-		res.status(400).json({ error: "npType must be BAP or BPP" });
+		return { error: "npType must be BAP or BPP" };
+	}
+	return { subscriberUrl, domain, version, usecaseId, npType, orgId };
+};
+
+/**
+ * GET /flow/sessions-for-config — every session that matches a Scenario
+ * Testing config's 6 identity fields, newest first, exactly as the Portal API
+ * already orders them (the subscriber URL is compared with trailing slashes
+ * ignored, which the exact-match DB filter can't do). One lookup backs the
+ * config's reports list and its resume list; the client keeps the rows each
+ * one needs. A session's `flowSummary` (its score) is only written when its
+ * report is generated, so it is fetched for reported sessions only.
+ */
+export const getSessionsForConfig = async (
+	req: Request,
+	res: Response,
+): Promise<void> => {
+	const identity = readConfigIdentity(req);
+	if ("error" in identity) {
+		res.status(400).json({ error: identity.error });
 		return;
 	}
+	const { subscriberUrl, domain, version, usecaseId, npType, orgId } = identity;
 	try {
 		const config = loadPortalConfig();
 		const { sessions } = await fetchSessions(config, orgId, {
@@ -136,33 +148,23 @@ export const getReportStatus = async (
 			npType,
 		});
 		const target = normalizeUrl(subscriberUrl);
-		const match = sessions.find((s) => normalizeUrl(s.npId ?? "") === target);
-
-		if (!match?.reportExists) {
-			res.status(200).json({ hasReport: false });
-			return;
-		}
-
-		// A report existing is not enough on its own — only count it when every
-		// mandatory flow for this exact build genuinely passed. A build with no
-		// mandatory flows at all has nothing to verify, so it never counts.
-		const mandatoryIds = await getMandatoryFlowIds(config, domain, version, usecaseId);
-		const raw = await getRawSession(match.sessionId);
-		const isReportable =
-			mandatoryIds.length > 0 &&
-			mandatoryIds.every((id) => raw?.flowMap[id] === "PASS");
-
-		res.status(200).json({
-			hasReport: isReportable,
-			sessionId: isReportable ? match.sessionId : undefined,
-		});
+		const matches = sessions.filter((s) => normalizeUrl(s.npId ?? "") === target);
+		const withScores = await Promise.all(
+			matches.map(async (s) => ({
+				...s,
+				flowSummary: s.reportExists
+					? ((await getRawSession(s.sessionId).catch(() => null))?.flowSummary ?? null)
+					: null,
+			})),
+		);
+		res.status(200).json({ sessions: withScores });
 	} catch (error: any) {
 		logger.error(
-			"Error checking report status",
+			"Error listing sessions for config",
 			{ subscriberUrl, domain, version, usecaseId, npType, orgId },
 			error,
 		);
-		res.status(500).json({ error: "Failed to check report status" });
+		res.status(500).json({ error: "Failed to list sessions for config" });
 	}
 };
 
@@ -174,8 +176,7 @@ export const getReportStatus = async (
  * decided by Generate Report's own validation step, so waiting for a verdict
  * before triggering that same step would be circular. This is the live signal
  * (built from `flowRuns`, independent of any report) used to decide *when* to
- * auto-generate; whether the resulting report then satisfies `getReportStatus`
- * above is a separate, later question.
+ * auto-generate.
  *
  * Takes only `sessionId` + the build's own identity — no `orgId`, since the
  * page that calls this (Flow Testing) is never handed one. The session's own
