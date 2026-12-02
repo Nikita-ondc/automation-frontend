@@ -15,7 +15,7 @@ const TRAILING_DOMAIN_KEYS = ["ONDC:FIS10", "ONDC:FIS11"];
 /** Domains live in the beta release of "Explore by Domain", within the
  * Financial Services family — add a domain's friendly name here (see
  * `DOMAIN_FRIENDLY_NAMES`) to enable it. Used by `applyDevGuideBetaDomainScope`. */
-const BETA_LIVE_DOMAIN_NAMES: ReadonlySet<string> = new Set(["Credit", "Insurance"]);
+const BETA_LIVE_DOMAIN_NAMES: ReadonlySet<string> = new Set(["Credit"]);
 /** Merge derived family keys into a shared group (e.g. NIC → LOG for logistics). */
 const DOMAIN_FAMILY_GROUP_ALIASES: Record<string, string> = {
     NIC: "LOG",
