@@ -59,17 +59,15 @@ const HeaderFact = ({
     <div
         data-testid="locked-row"
         className={
-            "flex min-w-0 max-w-[16rem] flex-col gap-0.5" +
+            "flex min-w-0 max-w-full flex-col gap-0.5" +
             (withDivider ? " border-l border-n-30 pl-5 dark:border-border-default" : "")
         }
     >
-        <span className="flex min-w-0 items-center gap-1.5 text-body-1 font-semibold text-text-primary">
+        <span className="flex min-w-0 items-start gap-1.5 text-body-1 font-semibold text-text-primary">
             {Icon ? (
-                <Icon className="size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
+                <Icon className="mt-0.5 size-3.5 shrink-0 text-text-secondary" aria-hidden="true" />
             ) : null}
-            <span className="truncate" title={value}>
-                {value}
-            </span>
+            <span className="wrap-break-word">{value}</span>
         </span>
         <span className="text-caption-1 text-text-secondary">{label}</span>
     </div>
