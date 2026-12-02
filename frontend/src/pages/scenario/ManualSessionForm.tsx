@@ -17,6 +17,10 @@ export const ManualSessionForm = ({
     control,
     handleSubmit,
     watch,
+    canSaveConfig,
+    isSavingConfig,
+    onSaveConfig,
+    onConfigNameChange,
     versionOptions,
     usecaseOptions,
     // configOptions,
@@ -71,6 +75,18 @@ export const ManualSessionForm = ({
                     </>
                 ) : ( */}
                 <>
+                    {canSaveConfig ? (
+                        <TextField
+                            control={control}
+                            name="configName"
+                            label="Config name"
+                            required
+                            placeholder="e.g. my-test-config"
+                            tooltip={FIELD_TOOLTIPS.configName}
+                            floatingLabel
+                            onValueChange={onConfigNameChange}
+                        />
+                    ) : null}
                     <TextField
                         control={control}
                         name="subscriberUrl"
@@ -121,7 +137,23 @@ export const ManualSessionForm = ({
                 {/* )} */}
             </FieldGroup>
 
-            <SessionFormActions isSubmitting={isSubmitting} onCancel={onCancel} />
+            <SessionFormActions
+                isSubmitting={isSubmitting}
+                onCancel={onCancel}
+                extraActions={
+                    canSaveConfig ? (
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="lg"
+                            disabled={isSavingConfig || isSubmitting}
+                            onClick={onSaveConfig}
+                        >
+                            {isSavingConfig ? "Saving..." : "Save config"}
+                        </Button>
+                    ) : null
+                }
+            />
         </form>
     );
 };

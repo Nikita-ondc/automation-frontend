@@ -166,7 +166,12 @@ describe("Form buttons", () => {
 });
 
 describe("Create new session form", () => {
-    const Form = ({ onCancel = jest.fn(), onFormSubmit = jest.fn() }) => {
+    const Form = ({
+        onCancel = jest.fn(),
+        onFormSubmit = jest.fn(),
+        canSaveConfig = false,
+        onSaveConfig = jest.fn(),
+    }) => {
         const { control, handleSubmit, watch, register, formState } =
             useForm<INewSessionFormValues>({
                 defaultValues: {
@@ -191,6 +196,10 @@ describe("Create new session form", () => {
                 errors={formState.errors}
                 handleSubmit={handleSubmit}
                 watch={watch}
+                canSaveConfig={canSaveConfig}
+                isSavingConfig={false}
+                onSaveConfig={onSaveConfig}
+                onConfigNameChange={jest.fn()}
                 versionOptions={[]}
                 usecaseOptions={[]}
                 onFormSubmit={onFormSubmit}
@@ -202,6 +211,27 @@ describe("Create new session form", () => {
             />
         );
     };
+
+    it("offers Config name and Save config only to a user who can save", async () => {
+        const onSaveConfig = jest.fn();
+        const { unmount } = render(<Form />);
+        expect(screen.queryByRole("textbox", { name: /Config name/ })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "Save config" })).not.toBeInTheDocument();
+        unmount();
+
+        render(<Form canSaveConfig onSaveConfig={onSaveConfig} />);
+        // Required, and the first field of the form.
+        const nameBox = screen.getByRole("textbox", { name: /^Config name/ });
+        expect(screen.queryByText(/optional/i)).not.toBeInTheDocument();
+        expect(nameBox).toHaveAttribute("aria-invalid", "false");
+        const group = nameBox.closest("[data-slot=field-group]") as HTMLElement;
+        expect(group.querySelector("input")).toBe(nameBox);
+        expect(group.children).toHaveLength(6);
+        await userEvent.click(screen.getByRole("button", { name: "Save config" }));
+        expect(onSaveConfig).toHaveBeenCalledTimes(1);
+        // Submit stays the launch action.
+        expect(screen.getByRole("button", { name: "Submit" })).toHaveAttribute("type", "submit");
+    });
 
     it("lays the fields out two per row, an odd last field taking the whole row", () => {
         render(<Form />);

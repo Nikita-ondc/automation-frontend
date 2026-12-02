@@ -126,8 +126,7 @@ const readConfigIdentity = (
  * already orders them (the subscriber URL is compared with trailing slashes
  * ignored, which the exact-match DB filter can't do). One lookup backs the
  * config's reports list and its resume list; the client keeps the rows each
- * one needs. A session's `flowSummary` (its score) is only written when its
- * report is generated, so it is fetched for reported sessions only.
+ * one needs. A session's Mandatory value only exists once its report is generated.
  */
 export const getSessionsForConfig = async (
 	req: Request,
@@ -149,11 +148,15 @@ export const getSessionsForConfig = async (
 		});
 		const target = normalizeUrl(subscriberUrl);
 		const matches = sessions.filter((s) => normalizeUrl(s.npId ?? "") === target);
+
+		// A session's "Mandatory" value is the one its report stored (the same one Past
+		// reports shows); it only exists once the report was generated.
 		const withScores = await Promise.all(
 			matches.map(async (s) => ({
 				...s,
-				flowSummary: s.reportExists
-					? ((await getRawSession(s.sessionId).catch(() => null))?.flowSummary ?? null)
+				mandatory: s.reportExists
+					? ((await getRawSession(s.sessionId).catch(() => null))?.flowSummary
+							?.MANDATORY ?? null)
 					: null,
 			})),
 		);
