@@ -12,7 +12,10 @@ export function getDomainShortLabel(domainKey: string): string {
  * relative order — e.g. Gift Cards (FIS10) and Metro Card Recharge (FIS11)
  * trail the rest of Financial Services rather than sorting alphabetically. */
 const TRAILING_DOMAIN_KEYS = ["ONDC:FIS10", "ONDC:FIS11"];
-
+/** Domains live in the beta release of "Explore by Domain", within the
+ * Financial Services family — add a domain's friendly name here (see
+ * `DOMAIN_FRIENDLY_NAMES`) to enable it. Used by `applyDevGuideBetaDomainScope`. */
+const BETA_LIVE_DOMAIN_NAMES: ReadonlySet<string> = new Set(["Credit", "Insurance"]);
 /** Merge derived family keys into a shared group (e.g. NIC → LOG for logistics). */
 const DOMAIN_FAMILY_GROUP_ALIASES: Record<string, string> = {
     NIC: "LOG",
@@ -125,8 +128,6 @@ export function groupBuildsByFamily(builds: BuildEntry[]): DomainFamilyGroup[] {
             return a.label.localeCompare(b.label);
         });
 }
-
-const BETA_LIVE_DOMAIN_NAMES = new Set(["Credit"]);
 
 /** Beta release scope for "Explore by Domain": whenever the Developer Guide
  * is enabled (`isDevGuideEnabled`), hides every family except Financial
