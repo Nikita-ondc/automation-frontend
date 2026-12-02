@@ -7,13 +7,20 @@ import Alert from "@components/Shadcn/Alert";
 import Card from "@components/Shadcn/Card";
 import { ReportPage } from "@pages/scenario/ReportPage";
 import { isTestingSubscriberUrl, testingPairSessions } from "@pages/scenario/testingSubscriber";
+import {
+    findConfigForLink,
+    npPortalLinkSearch,
+    npPortalLinkToDraft,
+    parseNpPortalLink,
+    withoutNpPortalLink,
+} from "@pages/scenario/npPortalLink";
 import { useSession } from "@hooks/useSession";
 import { trackEvent } from "@utils/analytics";
 import { useWorkbenchFlows } from "@hooks/useWorkbenchFlow";
 import { IDomain } from "@pages/schema-validation/types";
 import { Flow } from "@/types/flow-types";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
-import { setScenarioSelectedConfig } from "@store/slices/scenarioDraftSlice";
+import { setNewSessionDraft, setScenarioSelectedConfig } from "@store/slices/scenarioDraftSlice";
 import {
     pruneExpiredSessions,
     setSessions,
@@ -313,6 +320,26 @@ const Scenario = () => {
         }
     }, [isDeepLinkHandled, isInitializing, initialSavedConfigKey, savedPreferences]);
 
+    // NP Portal's "Continue to Workbench" links here with the card's subscriber URL, domain
+    // and role (Base64). Once the user is signed in and their configs are loaded: open the
+    // matching config's details, or else the New session form pre-filled with what was sent.
+    // The link's params are then dropped (replacing the entry), so a refresh or Back doesn't
+    // run it again; a login that happens first brings the user back to the full link.
+    const npPortalLink = useMemo(() => parseNpPortalLink(searchParams), [searchParams]);
+    useEffect(() => {
+        if (!npPortalLink || !user || isAuthLoading || isInitializing) return;
+        const rest = withoutNpPortalLink(searchParams);
+        const match = findConfigForLink(configCards, npPortalLink);
+        if (match) {
+            selectConfig(match.id);
+        } else {
+            dispatch(setNewSessionDraft(npPortalLinkToDraft(npPortalLink, domains)));
+            rest.set("view", "new");
+        }
+        navigate({ search: rest.toString() }, { replace: true });
+    }, [npPortalLink, user, isAuthLoading, isInitializing, configCards, domains]);
+    const loginReturnTo = `${ROUTES.SCENARIO}${npPortalLinkSearch(searchParams)}`;
+
     // Open at the top on refresh: the browser's native
     // scroll restoration fires after mount and would re-scroll to the old position,
     // so disable it while this page is mounted. On unmount, reset to the browser
@@ -535,7 +562,7 @@ const Scenario = () => {
                             onLeaveGuest={closeNewSession}
                             isLoggedOut={!user && !isAuthLoading}
                             isLoginRedirecting={isLoginRedirecting}
-                            onLogin={() => startLogin(ROUTES.SCENARIO)}
+                            onLogin={() => startLogin(loginReturnTo)}
                         >
                             {({ isGuest, leaveGuest }) => (
                                 <div className="flex flex-col gap-4">
@@ -546,7 +573,7 @@ const Scenario = () => {
                                                 Already have an account?{" "}
                                                 <button
                                                     type="button"
-                                                    onClick={() => startLogin(ROUTES.SCENARIO)}
+                                                    onClick={() => startLogin(loginReturnTo)}
                                                     disabled={isLoginRedirecting}
                                                     className="font-semibold text-brand-normal underline-offset-4 hover:underline disabled:opacity-50"
                                                 >
