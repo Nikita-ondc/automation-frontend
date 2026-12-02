@@ -8,6 +8,7 @@ import {
     INewSessionFormValues,
 } from "@pages/scenario/types";
 import { trackSchemaValidationForm } from "@pages/scenario/helpers";
+import { validateConfigName } from "@pages/scenario/savedConfig";
 import { useOrganisationOptions } from "@pages/scenario/OrganisationField";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import {
@@ -20,6 +21,9 @@ export function useNewSessionForm({
     domains,
     savedPreferences = {},
     initialSavedConfigKey = "",
+    canSaveConfig = false,
+    existingConfigNames = [],
+    onSaveConfig,
     onSubmit,
     onCancel,
 }: INewSessionFormProps) {
@@ -49,6 +53,8 @@ export function useNewSessionForm({
         watch,
         setValue,
         reset,
+        setError,
+        clearErrors,
         formState: { errors },
     } = useForm<INewSessionFormValues>({
         defaultValues: { ...DEFAULT_VALUES, ...(persistedNewSession ?? {}) },
@@ -138,6 +144,33 @@ export function useNewSessionForm({
         setValue("usecaseId", "");
     };
 
+    const [isSavingConfig, setIsSavingConfig] = useState(false);
+
+    // Runs the same required-field checks as Submit, then needs a valid, unused name.
+    const handleSaveConfig = handleSubmit(async (values) => {
+        const nameError = validateConfigName(values.configName ?? "", existingConfigNames);
+        if (nameError) {
+            setError("configName", { type: "validate", message: nameError });
+            return;
+        }
+        if (!onSaveConfig) return;
+        setIsSavingConfig(true);
+        try {
+            const saved = await onSaveConfig(values.configName!.trim(), {
+                subscriberUrl: values.subscriberUrl,
+                domain: values.domain,
+                version: values.version,
+                usecaseId: values.usecaseId,
+                npType: values.npType,
+                env: values.env,
+                orgId: values.orgId,
+            });
+            if (saved) setValue("configName", "");
+        } finally {
+            setIsSavingConfig(false);
+        }
+    });
+
     const handleFormSubmit = async (data: INewSessionFormValues) => {
         if (isLoggedIn && data.config) {
             const [domain, type, uri] = data.config.split(" - ");
@@ -218,6 +251,10 @@ export function useNewSessionForm({
             errors,
             handleSubmit,
             watch,
+            canSaveConfig,
+            isSavingConfig,
+            onSaveConfig: handleSaveConfig,
+            onConfigNameChange: () => clearErrors("configName"),
             versionOptions,
             usecaseOptions,
             // configOptions,

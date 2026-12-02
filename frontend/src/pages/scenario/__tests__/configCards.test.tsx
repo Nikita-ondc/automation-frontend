@@ -87,7 +87,7 @@ const session = (over: Record<string, unknown> = {}) => ({
     status: "active",
     npType: "BAP",
     npId: "https://buyer.kiranakart.example.com/ondc",
-    flowSummary: null,
+    mandatory: null,
     ...over,
 });
 
@@ -392,7 +392,7 @@ describe("config details (right side)", () => {
         expect(mockNavigate).not.toHaveBeenCalled();
     });
 
-    it("shows each session as a card with its number, ID, start time and pass rate; each list counts from 1; no download button", async () => {
+    it("shows each session as a card with its number, ID, last updated time and Mandatory value; each list counts from 1; no download button", async () => {
         mockSessionsBySide = {
             "BAP https://buyer.kiranakart.example.com/ondc": [
                 session({
@@ -403,7 +403,7 @@ describe("config details (right side)", () => {
                 session({
                     sessionId: "older-reported",
                     createdAt: "2026-11-30T09:00:00.000Z",
-                    flowSummary: { REPORTABLE: { total: 23, completed: 1 } },
+                    mandatory: { completed: 5, total: 8 },
                 }),
                 session({
                     sessionId: "expired-reported",
@@ -430,8 +430,8 @@ describe("config details (right side)", () => {
         expect(within(older).getByText("Last updated").nextSibling).toHaveTextContent(
             /1 Dec 2026|Dec 1, 2026/
         );
-        // A real pass rate once a report gave one; a dash, never a made-up number, before.
-        expect(within(older).getByText("Pass rate").nextSibling).toHaveTextContent("4%");
+        // The Mandatory value the report stored; a dash, never a made-up number, before.
+        expect(within(older).getByText("Pass rate").nextSibling).toHaveTextContent(/^63%$/);
         expect(within(newer).getByText("Pass rate").nextSibling).toHaveTextContent("—");
         expect(screen.queryByRole("button", { name: "Download report" })).not.toBeInTheDocument();
 

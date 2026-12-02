@@ -46,7 +46,8 @@ export interface TrackContextResponse {
  * Launch list down to resumable ("active") sessions, `npType` + `npId`
  * to reopen a session as the side it was created for (a `https://testing`
  * config's sessions are stored under real buyer/seller endpoints, not that URL),
- * and `flowSummary` for the session's score — null until its report is generated.
+ * and `mandatory` for the session's Mandatory value as its report stored it
+ * (the same one Past reports shows) — null until its report is generated.
  */
 export interface IConfigSession {
     sessionId: string;
@@ -56,5 +57,5 @@ export interface IConfigSession {
     status: "active" | "expired";
     npType: "BAP" | "BPP";
     npId: string;
-    flowSummary: Record<string, { total: number; completed: number }> | null;
+    mandatory: { total: number; completed: number } | null;
 }

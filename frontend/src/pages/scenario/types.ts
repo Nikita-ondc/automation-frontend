@@ -13,6 +13,8 @@ import type { ComboBoxOptionInput } from "@components/Shadcn/ComboBox/combo-box-
 
 export type INewSessionFormValues = IScenarioFormData & {
     config?: string;
+    /** Only used by "Save config": the name the details are saved under. */
+    configName?: string;
 };
 
 export type INewSessionFormProps = {
@@ -21,6 +23,12 @@ export type INewSessionFormProps = {
     initialSavedConfigKey?: string;
     isSubmitting?: boolean;
     onSubmit: (data: IScenarioFormData) => Promise<void>;
+    /** Shows "Config name" and "Save config" (a logged-in user can save what they fill in). */
+    canSaveConfig?: boolean;
+    /** Every name the user has already saved a config under, to refuse a repeat. */
+    existingConfigNames?: string[];
+    /** Saves the details under `name`; resolves true once saved. */
+    onSaveConfig?: (name: string, data: IScenarioFormData) => Promise<boolean>;
     /** Called after Cancel clears the form (e.g. to leave "continue without login"). */
     onCancel?: () => void;
 };
@@ -51,6 +59,10 @@ export type IManualSessionFormProps = {
     errors: FieldErrors<INewSessionFormValues>;
     handleSubmit: UseFormHandleSubmit<INewSessionFormValues>;
     watch: UseFormWatch<INewSessionFormValues>;
+    canSaveConfig: boolean;
+    isSavingConfig: boolean;
+    onSaveConfig: () => void;
+    onConfigNameChange: () => void;
     versionOptions: string[];
     usecaseOptions: string[];
     // configOptions: string[];

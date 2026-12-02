@@ -35,6 +35,7 @@ import {
     useCreateSessionMutation,
     usePutCacheDataMutation,
     useLazyGetSessionByIdQuery,
+    useSaveScenarioPreferenceMutation,
 } from "@store/api";
 import { useAuth } from "@hooks/useAuth";
 import { useActiveOrganisation } from "@hooks/useActiveOrganisation";
@@ -47,6 +48,7 @@ import {
     openSessionInNewTab,
 } from "@pages/scenario/helpers";
 import NewSessionForm from "@pages/scenario/NewSessionForm";
+import { mapSavedPreferences, toPreferencePayload } from "@pages/scenario/savedConfig";
 import { LoginGate } from "@pages/scenario/LoginGate";
 import Spinner from "@components/Shadcn/Spinner";
 import { ScenarioGuideDialog } from "@pages/scenario/ScenarioGuideDialog";
@@ -123,6 +125,7 @@ const Scenario = () => {
     const initialSavedConfigKey = searchParams.get("config") ?? "";
     const [triggerGetScenarioFormData] = useLazyGetScenarioFormDataQuery();
     const [triggerGetScenarioPreferences] = useLazyGetScenarioPreferencesQuery();
+    const [saveScenarioPreference] = useSaveScenarioPreferenceMutation();
     const [createSession] = useCreateSessionMutation();
     const [putCacheData] = usePutCacheDataMutation();
     const [triggerGetSessionById] = useLazyGetSessionByIdQuery();
@@ -190,6 +193,33 @@ const Scenario = () => {
         setIsFormSubmitted(false);
     };
 
+    // Saves the New session form's details as a config, so it shows up in Your configs.
+    // The page stays on the form; the list is reloaded so it is there when the user goes back.
+    const saveConfig = async (name: string, data: IScenarioFormData): Promise<boolean> => {
+        const payload = toPreferencePayload(data);
+        try {
+            await saveScenarioPreference({ configKey: name, payload }).unwrap();
+        } catch (e) {
+            console.error("error while saving config", e);
+            toast.error("Failed to save config");
+            return false;
+        }
+        try {
+            const raw = (await triggerGetScenarioPreferences().unwrap()) as
+                | Record<string, ISavedPrefAPI>
+                | undefined;
+            setSavedPreferences(mapSavedPreferences(raw ?? {}));
+        } catch {
+            // Saved, but the reload failed: add it from what was just sent.
+            setSavedPreferences((prev) => ({
+                ...prev,
+                ...mapSavedPreferences({ [name]: payload }),
+            }));
+        }
+        toast.success(`Config "${name}" saved. It's now in Your configs.`);
+        return true;
+    };
+
     useEffect(() => {
         dispatch(pruneExpiredSessions());
 
@@ -223,19 +253,7 @@ const Scenario = () => {
                         return;
                     }
 
-                    const mapped: Record<string, IScenarioFormData> = {};
-                    Object.entries(raw).forEach(([key, val]) => {
-                        mapped[key] = {
-                            subscriberUrl: val.subscriber_url,
-                            domain: val.domain,
-                            version: val.version,
-                            usecaseId: val.usecase_id,
-                            npType: val.np_type,
-                            env: val.env,
-                            orgId: val.org_id,
-                        };
-                    });
-                    setSavedPreferences(mapped);
+                    setSavedPreferences(mapSavedPreferences(raw));
                 } catch {
                     console.warn("Could not fetch saved preferences, possibly not logged in");
                     if (!cancelled) setSavedPreferences({});
@@ -428,7 +446,7 @@ const Scenario = () => {
                     {isNewSessionOpen ? null : (
                         <Button onClick={openNewSession} className="h-10 gap-2">
                             <Plus className="size-4" aria-hidden="true" />
-                            New session
+                            Add new config
                         </Button>
                     )}
                 </div>
@@ -445,6 +463,9 @@ const Scenario = () => {
                             domains={domains}
                             isSubmitting={isFormSubmitted}
                             onSubmit={onSubmitHandler}
+                            canSaveConfig={!!user}
+                            existingConfigNames={Object.keys(savedPreferences)}
+                            onSaveConfig={saveConfig}
                             onCancel={closeNewSession}
                         />
                     </Card>

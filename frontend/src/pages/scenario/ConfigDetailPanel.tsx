@@ -405,6 +405,7 @@ export const ConfigDetailPanel = ({
                     renderAction={(session) => (
                         <Button
                             type="button"
+                            variant="outline"
                             size="sm"
                             className="gap-2"
                             onClick={() => {
@@ -414,13 +415,8 @@ export const ConfigDetailPanel = ({
                             Resume
                         </Button>
                     )}
-                    footer={
-                        <Button
-                            type="submit"
-                            size="lg"
-                            className="h-11 gap-2"
-                            disabled={isSubmitting}
-                        >
+                    headerAction={
+                        <Button type="submit" size="sm" className="gap-2" disabled={isSubmitting}>
                             <Play className="size-4" aria-hidden="true" />
                             {isSubmitting ? "Launching..." : "Start new session"}
                         </Button>
@@ -543,10 +539,11 @@ export const ConfigDetailPanel = ({
     );
 };
 
-/** The session's score, as Activity history shows it; null until its report exists. */
-const reportablePct = (session: IConfigSession): number | null => {
-    const entry = session.flowSummary?.REPORTABLE;
-    return entry && entry.total > 0 ? Math.round((entry.completed / entry.total) * 100) : null;
+/** "63%": the session's Mandatory value; a dash until its report has one. */
+const mandatoryText = (session: IConfigSession): string => {
+    const value = session.mandatory;
+    if (!value || value.total === 0) return "—";
+    return `${Math.round((value.completed / value.total) * 100)}%`;
 };
 
 /** One labelled detail on a session card: a small icon + label, the value beneath. */
@@ -571,8 +568,9 @@ const SessionFact = ({
 /**
  * Shared body for the "View reports" and "Launch" sub-views: a back button, a
  * list of session cards (newest first, each with one caller-supplied action),
- * and an optional footer action (only Launch's resume view needs one, for
- * "Start new session"). One component so both lists stay visually identical.
+ * and an optional action at the top right of the header (only Launch's resume
+ * view needs one, for "Start new session"). One component so both lists stay
+ * visually identical.
  */
 const SessionsListSection = ({
     title,
@@ -581,7 +579,7 @@ const SessionsListSection = ({
     sessions,
     onBack,
     renderAction,
-    footer,
+    headerAction,
     // A `https://testing` config's list mixes its buyer and seller sessions,
     // created seconds apart — only the side tells two such cards apart.
     showSide = false,
@@ -592,7 +590,7 @@ const SessionsListSection = ({
     sessions: IConfigSession[];
     onBack: () => void;
     renderAction: (session: IConfigSession) => ReactNode;
-    footer?: ReactNode;
+    headerAction?: ReactNode;
     showSide?: boolean;
 }) => (
     <div className="flex flex-col">
@@ -602,6 +600,7 @@ const SessionsListSection = ({
                 Back
             </Button>
             <h3 className="text-body-1 font-semibold text-text-primary">{title}</h3>
+            {headerAction ? <div className="ml-auto">{headerAction}</div> : null}
         </div>
         <div className="space-y-4 px-5 py-5 sm:px-6">
             {isLoading ? (
@@ -612,7 +611,6 @@ const SessionsListSection = ({
                 <p className="py-4 text-center text-body-2 text-text-secondary">{emptyMessage}</p>
             ) : (
                 sessions.map((session, index) => {
-                    const pct = reportablePct(session);
                     // Each list counts its own cards, oldest = 1; the list is newest-first.
                     const sessionNumber = sessions.length - index;
                     return (
@@ -642,7 +640,7 @@ const SessionsListSection = ({
                                     {formatSessionDate(session.lastActivityAt)}
                                 </SessionFact>
                                 <SessionFact icon={Gauge} label="Pass rate">
-                                    {pct === null ? "—" : `${pct}%`}
+                                    {mandatoryText(session)}
                                 </SessionFact>
                             </dl>
                         </article>
@@ -650,6 +648,5 @@ const SessionsListSection = ({
                 })
             )}
         </div>
-        {footer ? <div className="flex justify-end px-5 pb-5 pt-1 sm:px-6">{footer}</div> : null}
     </div>
 );
