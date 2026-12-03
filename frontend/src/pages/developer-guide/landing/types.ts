@@ -8,7 +8,12 @@ export interface DomainCardsSectionProps {
     error: string | null;
     isDomainEnabled: (dom: BuildEntry) => boolean;
     isUseCaseEnabled: (dom: BuildEntry, usecaseLabel: string) => boolean;
-    onUseCaseClick: (dom: BuildEntry, versionKey: string, usecaseLabel: string) => void;
+    onUseCaseClick: (
+        dom: BuildEntry,
+        domainKey: string,
+        versionKey: string,
+        usecaseLabel: string
+    ) => void;
 }
 
 export interface FeatureCardProps {

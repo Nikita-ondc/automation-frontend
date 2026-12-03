@@ -18,7 +18,9 @@ import {
 
 interface UseCaseEntry {
     dom: BuildEntry;
+    domainKey: string;
     verKey: string;
+    ver: BuildEntry["version"][number];
     label: string;
 }
 
@@ -35,7 +37,9 @@ function collectUseCasesForDomain(
         .flatMap((ver) =>
             (ver.usecase ?? []).map((label) => ({
                 dom,
+                domainKey: (ver as { domainKey?: string }).domainKey ?? dom.key,
                 verKey: ver.key,
+                ver,
                 label,
             }))
         )
@@ -64,7 +68,12 @@ const DomainFamilyAccordion: FC<{
     familyIndex: number;
     isDomainEnabled: (dom: BuildEntry) => boolean;
     isUseCaseEnabled: (dom: BuildEntry, usecaseLabel: string) => boolean;
-    onUseCaseClick: (dom: BuildEntry, versionKey: string, usecaseLabel: string) => void;
+    onUseCaseClick: (
+        dom: BuildEntry,
+        domainKey: string,
+        versionKey: string,
+        usecaseLabel: string
+    ) => void;
 }> = ({ family, familyIndex, isDomainEnabled, isUseCaseEnabled, onUseCaseClick }) => {
     const panelId = useId();
     const [open, setOpen] = useState(false);
@@ -75,9 +84,8 @@ const DomainFamilyAccordion: FC<{
     const useCaseCount = domainGroups.reduce((sum, g) => sum + g.useCases.length, 0);
     const showDomainSections = domainGroups.length > 1;
 
-    const renderUseCaseChip = ({ dom, verKey, label }: UseCaseEntry) => {
+    const renderUseCaseChip = ({ dom, domainKey, verKey, ver, label }: UseCaseEntry) => {
         const clickable = isUseCaseEnabled(dom, label);
-        const ver = dom.version?.find((v) => v.key === verKey);
         const status = resolveNavStatus(ver?.usecaseStatus?.[label] ?? ver?.status);
         const versionClass = !clickable
             ? "bg-slate-100 text-slate-300"
@@ -86,11 +94,11 @@ const DomainFamilyAccordion: FC<{
               : "bg-transparent text-slate-400";
         return (
             <Button
-                key={`${dom.key}-${verKey}-${label}`}
+                key={`${domainKey}-${verKey}-${label}`}
                 type="button"
                 variant="ghost"
                 disabled={!clickable}
-                onClick={() => clickable && onUseCaseClick(dom, verKey, label)}
+                onClick={() => clickable && onUseCaseClick(dom, domainKey, verKey, label)}
                 className={`gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-colors duration-150 ${
                     clickable
                         ? "bg-white dark:bg-surface-elevated text-sky-700 dark:text-sky-300 border-sky-200 dark:border-sky-500/30 hover:bg-sky-50 dark:hover:bg-sky-500/10 hover:border-sky-300 dark:hover:border-sky-500/50 hover:shadow-xs cursor-pointer shadow-xs"
