@@ -24,10 +24,15 @@ const DeveloperGuideDomainsContent: FC = () => {
     const { builds, loadError, closeNavSidebar } = useDeveloperGuideShell();
     const [domainSearch, setDomainSearch] = useState("");
 
-    const handleUseCaseClick = (dom: BuildEntry, versionKey: string, usecaseLabel: string) => {
+    const handleUseCaseClick = (
+        dom: BuildEntry,
+        domainKey: string,
+        versionKey: string,
+        usecaseLabel: string
+    ) => {
         if (!isUseCaseEnabled(dom, usecaseLabel)) return;
         closeNavSidebar();
-        navigate(getDeveloperGuideUseCasePath(dom.key, versionKey, usecaseLabel));
+        navigate(getDeveloperGuideUseCasePath(domainKey, versionKey, usecaseLabel));
     };
 
     const domainFamilies = useMemo(
