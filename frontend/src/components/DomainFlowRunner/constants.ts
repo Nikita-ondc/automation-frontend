@@ -1,3 +1,4 @@
+import { createElement, type MouseEvent, type ReactNode } from "react";
 import type { IFlowActionButtonProps } from "./types";
 import {
     PlayCircleIcon as PlayCircleOutlineIcon,
@@ -78,7 +79,10 @@ export const REPORT_INFO_LABELS: Record<string, string> = {
     env: "Environment",
 };
 
-export const keyDetailsMapping: Record<string, { label: string; info: string }> = {
+const CARE_FORM_URL =
+    "https://docs.google.com/forms/d/e/1FAIpQLSfBKpcMLZg7bvCDyp4dR6dFnP7v1nlXhYeZISHDIbZuWwmzBA/viewform";
+
+export const keyDetailsMapping: Record<string, { label: string; info: ReactNode }> = {
     stopAfterFirstNack: {
         label: "Stop At Nack",
         info: "Stops execution after the first NACK response is received.",
@@ -113,7 +117,24 @@ export const keyDetailsMapping: Record<string, { label: string; info: string }> 
     },
     useCare: {
         label: "Use Care(IGM)",
-        info: "Enables IGM care flow specific checks for supported scenarios.",
+        info: createElement(
+            "span",
+            null,
+            "Test through ONDC CARE (IGM Translation and Transmission Layer). Filling ",
+            createElement(
+                "a",
+                {
+                    href: CARE_FORM_URL,
+                    target: "_blank",
+                    rel: "noopener noreferrer",
+                    className:
+                        "text-blue-600 underline hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300",
+                    onClick: (e: MouseEvent) => e.stopPropagation(),
+                },
+                "this form"
+            ),
+            " is mandatory to test through CARE."
+        ),
     },
     totalDifficulty: {
         label: "Total Difficulty",
