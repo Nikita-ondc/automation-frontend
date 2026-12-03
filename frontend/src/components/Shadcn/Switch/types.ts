@@ -5,7 +5,7 @@ export type SwitchFieldProps = {
     label: string;
     checked: boolean;
     onCheckedChange: (checked: boolean) => void;
-    info?: string;
+    info?: ReactNode;
     disabled?: boolean;
     className?: string;
 };

@@ -43,7 +43,7 @@ const TooltipContent = ({
 );
 
 type TooltipHintProps = {
-    content: string;
+    content: React.ReactNode;
     children: React.ReactElement;
     side?: React.ComponentProps<typeof TooltipContent>["side"];
 };
