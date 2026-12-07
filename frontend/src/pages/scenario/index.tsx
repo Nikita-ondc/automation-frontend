@@ -195,7 +195,11 @@ const Scenario = () => {
 
     // Saves the New session form's details as a config, so it shows up in Your configs.
     // The page stays on the form; the list is reloaded so it is there when the user goes back.
-    const saveConfig = async (name: string, data: IScenarioFormData): Promise<boolean> => {
+    const saveConfig = async (
+        name: string,
+        data: IScenarioFormData,
+        { quiet = false }: { quiet?: boolean } = {}
+    ): Promise<boolean> => {
         const payload = toPreferencePayload(data);
         try {
             await saveScenarioPreference({ configKey: name, payload }).unwrap();
@@ -216,7 +220,7 @@ const Scenario = () => {
                 ...mapSavedPreferences({ [name]: payload }),
             }));
         }
-        toast.success(`Config "${name}" saved. It's now in Your configs.`);
+        if (!quiet) toast.success(`Config "${name}" saved. It's now in Your configs.`);
         return true;
     };
 
@@ -456,7 +460,7 @@ const Scenario = () => {
                 <div className="flex flex-col gap-4">
                     {breadcrumbs}
                     <Card
-                        title="Create a new Session"
+                        title="Create new config and start a testing session"
                         description="Fill the details to begin flow testing."
                     >
                         <NewSessionForm
@@ -614,7 +618,7 @@ const Scenario = () => {
                                     ) : null}
 
                                     <Card
-                                        title="Create a new Session"
+                                        title="Create new config and start a testing session"
                                         description="Fill the details to begin flow testing."
                                     >
                                         <NewSessionForm
