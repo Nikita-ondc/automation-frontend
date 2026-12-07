@@ -20,7 +20,7 @@ interface UseCaseEntry {
     dom: BuildEntry;
     domainKey: string;
     verKey: string;
-    ver: BuildEntry["version"][number];
+    version: BuildEntry["version"][number];
     label: string;
 }
 
@@ -34,12 +34,12 @@ function collectUseCasesForDomain(
     isUseCaseEnabled: (dom: BuildEntry, usecaseLabel: string) => boolean
 ): UseCaseEntry[] {
     return (dom.version ?? [])
-        .flatMap((ver) =>
-            (ver.usecase ?? []).map((label) => ({
+        .flatMap((version) =>
+            (version.usecase ?? []).map((label) => ({
                 dom,
-                domainKey: (ver as { domainKey?: string }).domainKey ?? dom.key,
-                verKey: ver.key,
-                ver,
+                domainKey: (version as { domainKey?: string }).domainKey ?? dom.key,
+                verKey: version.key,
+                version,
                 label,
             }))
         )
@@ -84,9 +84,9 @@ const DomainFamilyAccordion: FC<{
     const useCaseCount = domainGroups.reduce((sum, g) => sum + g.useCases.length, 0);
     const showDomainSections = domainGroups.length > 1;
 
-    const renderUseCaseChip = ({ dom, domainKey, verKey, ver, label }: UseCaseEntry) => {
+    const renderUseCaseChip = ({ dom, domainKey, verKey, version, label }: UseCaseEntry) => {
         const clickable = isUseCaseEnabled(dom, label);
-        const status = resolveNavStatus(ver?.usecaseStatus?.[label] ?? ver?.status);
+        const status = resolveNavStatus(version?.usecaseStatus?.[label] ?? version?.status);
         const versionClass = !clickable
             ? "bg-slate-100 text-slate-300"
             : status

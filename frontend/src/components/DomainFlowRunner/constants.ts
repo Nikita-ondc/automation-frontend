@@ -1,4 +1,5 @@
 import { createElement, type MouseEvent, type ReactNode } from "react";
+import { careFormUrl } from "@/types/environment";
 import type { IFlowActionButtonProps } from "./types";
 import {
     PlayCircleIcon as PlayCircleOutlineIcon,
@@ -79,9 +80,6 @@ export const REPORT_INFO_LABELS: Record<string, string> = {
     env: "Environment",
 };
 
-const CARE_FORM_URL =
-    "https://docs.google.com/forms/d/e/1FAIpQLSfBKpcMLZg7bvCDyp4dR6dFnP7v1nlXhYeZISHDIbZuWwmzBA/viewform";
-
 export const keyDetailsMapping: Record<string, { label: string; info: ReactNode }> = {
     stopAfterFirstNack: {
         label: "Stop At Nack",
@@ -124,7 +122,7 @@ export const keyDetailsMapping: Record<string, { label: string; info: ReactNode 
             createElement(
                 "a",
                 {
-                    href: CARE_FORM_URL,
+                    href: careFormUrl,
                     target: "_blank",
                     rel: "noopener noreferrer",
                     className:

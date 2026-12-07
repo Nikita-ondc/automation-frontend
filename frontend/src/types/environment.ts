@@ -14,3 +14,7 @@ export const isDevGuideEnabled =
 
 /** ONDC Portal (sign up / sign in). Defaults to the public portal when the env var is unset. */
 export const ondcPortalUrl = import.meta.env.VITE_ONDC_PORTAL_URL || "https://portal.ondc.org";
+
+/** ONDC CARE (IGM) onboarding form, linked from the "Use Care(IGM)" flow-setting tooltip.
+ * Defaults to the current form when the env var is unset. */
+export const careFormUrl = import.meta.env.VITE_CARE_FORM_URL || "";
