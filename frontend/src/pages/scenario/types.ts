@@ -28,7 +28,12 @@ export type INewSessionFormProps = {
     /** Every name the user has already saved a config under, to refuse a repeat. */
     existingConfigNames?: string[];
     /** Saves the details under `name`; resolves true once saved. */
-    onSaveConfig?: (name: string, data: IScenarioFormData) => Promise<boolean>;
+    /** `quiet`: skip the "Config saved" message (Submit saves, then starts the session). */
+    onSaveConfig?: (
+        name: string,
+        data: IScenarioFormData,
+        options?: { quiet?: boolean }
+    ) => Promise<boolean>;
     /** Called after Cancel clears the form (e.g. to leave "continue without login"). */
     onCancel?: () => void;
 };

@@ -25,10 +25,11 @@ jest.mock("@pages/scenario/constants", () => ({
     },
 }));
 jest.mock("@hooks/useAuth", () => ({ useAuth: () => ({ user: { username: "25716" } }) }));
+let mockActiveOrganisation: { organisationId: string; organisationName: string } | undefined;
 jest.mock("@hooks/useActiveOrganisation", () => ({
     useActiveOrganisation: () => ({
-        organisations: [],
-        activeOrganisation: undefined,
+        organisations: mockActiveOrganisation ? [mockActiveOrganisation] : [],
+        activeOrganisation: mockActiveOrganisation,
         needsChoice: false,
         setActiveOrganisation: jest.fn(),
     }),
@@ -92,7 +93,8 @@ describe("New session form: Save config", () => {
                 usecaseId: "GROCERY",
                 npType: "BAP",
                 env: "PRE-PRODUCTION",
-            })
+            }),
+            { quiet: false }
         );
         // Saving is not launching.
         expect(onSubmit).not.toHaveBeenCalled();
@@ -146,16 +148,73 @@ describe("New session form: Save config", () => {
         expect(onSaveConfig).not.toHaveBeenCalled();
     });
 
-    it("needs a config name for Submit too, then launches without saving", async () => {
+    it("needs a config name for Submit too, then saves the config and launches", async () => {
         const { onSaveConfig, onSubmit } = renderForm();
         await fillDetails();
         await userEvent.click(screen.getByRole("button", { name: "Submit" }));
         expect(await screen.findByText(/Field required/)).toBeInTheDocument();
         expect(onSubmit).not.toHaveBeenCalled();
 
-        await userEvent.type(nameBox(), "launch-only");
+        await userEvent.type(nameBox(), "launch-and-save");
         await userEvent.click(screen.getByRole("button", { name: "Submit" }));
         await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSaveConfig).toHaveBeenCalledTimes(1);
+        expect(onSaveConfig).toHaveBeenCalledWith(
+            "launch-and-save",
+            expect.objectContaining({
+                subscriberUrl: "https://shop.example.com/ondc",
+                domain: "ONDC:RET10",
+                version: "1.2.5",
+                usecaseId: "GROCERY",
+                npType: "BAP",
+            }),
+            { quiet: true }
+        );
+        expect(screen.queryByText(/saved/i)).not.toBeInTheDocument();
+        // Saved before the session starts.
+        expect(onSaveConfig.mock.invocationCallOrder[0]).toBeLessThan(
+            onSubmit.mock.invocationCallOrder[0]
+        );
+    });
+
+    it("won't launch on Submit when the config name is already taken", async () => {
+        const { onSaveConfig, onSubmit } = renderForm();
+        await fillDetails();
+        await userEvent.type(nameBox(), "Taken");
+        await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+        expect(await screen.findByText(/already exists/)).toBeInTheDocument();
         expect(onSaveConfig).not.toHaveBeenCalled();
+        expect(onSubmit).not.toHaveBeenCalled();
+    });
+
+    it("still launches on Submit when saving the config fails", async () => {
+        const { onSaveConfig, onSubmit } = renderForm({
+            onSaveConfig: jest.fn().mockResolvedValue(false),
+        });
+        await fillDetails();
+        await userEvent.type(nameBox(), "save-fails");
+        await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+        await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+        expect(onSaveConfig).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves and launches with the organisation picked after login", async () => {
+        mockActiveOrganisation = { organisationId: "11899", organisationName: "UAT_1 Org" };
+        try {
+            const { onSaveConfig, onSubmit } = renderForm();
+            await fillDetails();
+            await userEvent.type(nameBox(), "with-org");
+            await userEvent.click(screen.getByRole("button", { name: "Submit" }));
+
+            await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+            expect(onSaveConfig.mock.calls[0][1]).toEqual(
+                expect.objectContaining({ orgId: "11899" })
+            );
+            expect(onSubmit.mock.calls[0][0]).toEqual(expect.objectContaining({ orgId: "11899" }));
+        } finally {
+            mockActiveOrganisation = undefined;
+        }
     });
 });
