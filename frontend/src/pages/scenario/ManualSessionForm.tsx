@@ -5,7 +5,6 @@ import { TextField } from "@components/Shadcn/TextField";
 import { DomainVersionUsecaseFields } from "@pages/scenario/DomainVersionUsecaseFields";
 import { trackSchemaValidationForm } from "@pages/scenario/helpers";
 import { SessionFormActions } from "@pages/scenario/SessionFormActions";
-import { CurrentOrganisation } from "@pages/scenario/OrganisationField";
 import { IManualSessionFormProps } from "@pages/scenario/types";
 import { sortedDomainOptions } from "@pages/scenario/constants";
 import { FIELD_TOOLTIPS } from "@pages/scenario/fieldTooltips";
@@ -46,9 +45,6 @@ export const ManualSessionForm = ({
                     ← Back to saved configs
                 </Button>
             )}
-
-            {/* The organisation the user is working for (picked after login / top bar). */}
-            <CurrentOrganisation control={control} name="orgId" />
 
             {/* Two fields per row; an odd last field spans the whole row. Labels sit
                 inside the boxes (floating), with the help "i" inside on the right. */}

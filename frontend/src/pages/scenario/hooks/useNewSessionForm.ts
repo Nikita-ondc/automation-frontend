@@ -10,6 +10,7 @@ import {
 import { trackSchemaValidationForm } from "@pages/scenario/helpers";
 import { validateConfigName } from "@pages/scenario/savedConfig";
 import { useOrganisationOptions } from "@pages/scenario/OrganisationField";
+import { useActiveOrganisation } from "@hooks/useActiveOrganisation";
 import { useAppDispatch, useAppSelector } from "@store/hooks";
 import {
     setNewSessionDraft,
@@ -68,6 +69,14 @@ export function useNewSessionForm({
         );
         return () => sub.unsubscribe();
     }, [watch, dispatch]);
+
+    // The manual form has no organisation field: sessions and configs from it use the
+    // organisation picked after login / in the top bar.
+    const { activeOrganisation } = useActiveOrganisation();
+    const activeOrgId = activeOrganisation?.organisationId ?? "";
+    useEffect(() => {
+        if (activeOrgId) setValue("orgId", activeOrgId);
+    }, [activeOrgId, setValue]);
 
     const watchedDomain = watch("domain");
     const watchedVersion = watch("version");
@@ -146,32 +155,52 @@ export function useNewSessionForm({
 
     const [isSavingConfig, setIsSavingConfig] = useState(false);
 
-    // Runs the same required-field checks as Submit, then needs a valid, unused name.
-    const handleSaveConfig = handleSubmit(async (values) => {
+    // Checks the name, then saves the form's details as a config. Returns false
+    // only when the name is not usable (the error is shown under the name box).
+    const saveFormAsConfig = async (
+        values: INewSessionFormValues,
+        quiet = false
+    ): Promise<boolean> => {
         const nameError = validateConfigName(values.configName ?? "", existingConfigNames);
         if (nameError) {
             setError("configName", { type: "validate", message: nameError });
-            return;
+            return false;
         }
-        if (!onSaveConfig) return;
+        if (!onSaveConfig) return true;
         setIsSavingConfig(true);
         try {
-            const saved = await onSaveConfig(values.configName!.trim(), {
-                subscriberUrl: values.subscriberUrl,
-                domain: values.domain,
-                version: values.version,
-                usecaseId: values.usecaseId,
-                npType: values.npType,
-                env: values.env,
-                orgId: values.orgId,
-            });
+            const saved = await onSaveConfig(
+                values.configName!.trim(),
+                {
+                    subscriberUrl: values.subscriberUrl,
+                    domain: values.domain,
+                    version: values.version,
+                    usecaseId: values.usecaseId,
+                    npType: values.npType,
+                    env: values.env,
+                    orgId: values.orgId,
+                },
+                { quiet }
+            );
             if (saved) setValue("configName", "");
         } finally {
             setIsSavingConfig(false);
         }
+        return true;
+    };
+
+    // Runs the same required-field checks as Submit, then needs a valid, unused name.
+    const handleSaveConfig = handleSubmit(async (values) => {
+        await saveFormAsConfig(values);
     });
 
     const handleFormSubmit = async (data: INewSessionFormValues) => {
+        // Logged in: Submit also saves the details to Your configs, then starts the session.
+        // A failed save has already shown an error toast; the session still starts.
+        if (canSaveConfig && onSaveConfig) {
+            const canContinue = await saveFormAsConfig(data, true);
+            if (!canContinue) return;
+        }
         if (isLoggedIn && data.config) {
             const [domain, type, uri] = data.config.split(" - ");
             await onSubmit({

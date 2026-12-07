@@ -261,27 +261,14 @@ describe("Create new session form", () => {
         expect(screen.queryByRole("button", { name: "Past Report" })).not.toBeInTheDocument();
     });
 
-    it("shows the organisation being worked for as text (name only), not a field", () => {
+    it("shows no organisation line or field, even with an organisation picked", () => {
         const uat = { organisationId: "11899", organisationName: "UAT_1 Org" };
         mockActiveOrg = { organisations: [uat], activeOrganisation: uat };
         render(<Form />);
 
-        expect(screen.getByTestId("current-organisation")).toHaveTextContent(
-            /^Organisation: UAT_1 Org$/
-        );
+        expect(screen.queryByTestId("current-organisation")).not.toBeInTheDocument();
+        expect(screen.queryByText(/UAT_1 Org/)).not.toBeInTheDocument();
         expect(screen.queryByRole("combobox", { name: /^Organisation/ })).not.toBeInTheDocument();
-        expect(screen.queryByText(/11899/)).not.toBeInTheDocument();
-    });
-
-    it("shows the picked organisation for users with several (no extra hint)", () => {
-        const uat = { organisationId: "11899", organisationName: "UAT_1 Org" };
-        const second = { organisationId: "99001", organisationName: "UAT_2 Test Org" };
-        mockActiveOrg = { organisations: [uat, second], activeOrganisation: second };
-        render(<Form />);
-
-        expect(screen.getByTestId("current-organisation")).toHaveTextContent(
-            /^Organisation: UAT_2 Test Org$/
-        );
     });
 
     it("shows no organisation when logged out", () => {
