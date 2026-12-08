@@ -143,6 +143,7 @@ jobs:
           echo "VITE_ENABLE_DEV_GUIDE=${{ vars.VITE_ENABLE_DEV_GUIDE }}"
           echo "VITE_ENVIRONMENT=${{ vars.VITE_ENVIRONMENT }}"
           echo "VITE_ONDC_PORTAL_URL=${{ vars.VITE_ONDC_PORTAL_URL }}"
+          echo "VITE_CARE_FORM_URL=${{ vars.VITE_CARE_FORM_URL }}"
 
       - name: Set frontend image metadata
         id: meta-frontend
@@ -176,6 +177,7 @@ jobs:
             VITE_ENABLE_DEV_GUIDE=${{ vars.VITE_ENABLE_DEV_GUIDE }}
             VITE_ENVIRONMENT=${{ vars.VITE_ENVIRONMENT }}
             VITE_ONDC_PORTAL_URL=${{ vars.VITE_ONDC_PORTAL_URL }}
+            VITE_CARE_FORM_URL=${{ vars.VITE_CARE_FORM_URL }}
           cache-from: type=gha,scope=frontend
           cache-to: type=gha,mode=max,scope=frontend
 

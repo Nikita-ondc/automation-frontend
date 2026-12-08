@@ -13,6 +13,7 @@ interface ImportMetaEnv {
     readonly VITE_FRONTENT_URL?: string;
     readonly VITE_ENABLE_DEV_GUIDE?: string;
     readonly VITE_ONDC_PORTAL_URL?: string;
+    readonly VITE_CARE_FORM_URL?: string;
 }
 
 interface ImportMeta {
